@@ -256,6 +256,19 @@ namespace EmbyNewsletter.Tests
         }
 
         [Fact]
+        public void CompactCardsWhenPlotsHidden()
+        {
+            var i = NewIssue(Theme.Light);
+            i.Posters[7] = "cid:p7";
+            i.HideOverviewsAbove = 10;
+            Assert.Contains("width=\"90\" height=\"135\"", Template.Html(i, One, new Strings(Language.English)));
+            i.HideOverviewsAbove = -1;
+            var compact = Template.Html(i, One, new Strings(Language.English));
+            Assert.Contains("width=\"60\" height=\"90\"", compact);
+            Assert.Contains("valign=\"middle\"", compact);
+        }
+
+        [Fact]
         public void NextIssueTextCountsFirst()
         {
             var t = Timing.NextIssueText(14, 1, "every Sunday at 10:00", new DateTime(2026, 12, 6, 10, 0, 0), new[] { "A", "B" });

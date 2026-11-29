@@ -71,7 +71,7 @@ namespace EmbyNewsletter.Core
             {
                 if (group.Item2.Count == 0) continue;
                 sb.Append($"<tr><td class=\"nl-grey\" style=\"padding:16px 4px 8px 4px;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:{p.Grey};\">{E(group.Item1)}</td></tr>");
-                foreach (var e in group.Item2) Card(sb, issue, e, s, p, overviews);
+                foreach (var e in group.Item2) Card(sb, issue, e, s, p, overviews, PosterSize(overviews));
             }
             if (all.Count > shown.Count)
                 sb.Append($"<tr><td class=\"nl-grey\" style=\"padding:4px;color:{p.Grey};font-size:14px;\">{E(s.More(all.Count - shown.Count))}</td></tr>");
@@ -83,17 +83,21 @@ namespace EmbyNewsletter.Core
             return sb.ToString();
         }
 
-        static void Card(StringBuilder sb, Issue issue, Entry e, Strings s, Palette p, bool overviews)
+        /// <summary>Full posters next to plots; small ones for compact cards when plots are hidden.</summary>
+        public static (int W, int H) PosterSize(bool overviews) => overviews ? (90, 135) : (60, 90);
+
+        static void Card(StringBuilder sb, Issue issue, Entry e, Strings s, Palette p, bool overviews, (int W, int H) size)
         {
+            int pad = overviews ? 12 : 10;
             var link = issue.LinkFor(e.LinkId);
             sb.Append($"<tr><td style=\"padding:0 0 10px 0;\"><table role=\"presentation\" class=\"nl-card\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:{p.Card};border-radius:10px;border:1px solid {p.Line};\"><tr>");
             if (issue.Posters != null && issue.Posters.TryGetValue(e.LinkId, out var src) && !string.IsNullOrEmpty(src))
             {
-                var img = $"<img src=\"{E(src)}\" width=\"90\" height=\"135\" alt=\"\" style=\"display:block;width:90px;height:135px;border-radius:6px;object-fit:cover;border:0;\">";
+                var img = $"<img src=\"{E(src)}\" width=\"{size.W}\" height=\"{size.H}\" alt=\"\" style=\"display:block;width:{size.W}px;height:{size.H}px;border-radius:{(overviews ? 6 : 4)}px;object-fit:cover;border:0;\">";
                 if (link.Length > 0) img = $"<a href=\"{E(link)}\">{img}</a>";
-                sb.Append($"<td width=\"90\" valign=\"top\" style=\"padding:12px 0 12px 12px;width:90px;\">{img}</td>");
+                sb.Append($"<td width=\"{size.W}\" valign=\"top\" style=\"padding:{pad}px 0 {pad}px {pad}px;width:{size.W}px;\">{img}</td>");
             }
-            sb.Append("<td valign=\"top\" style=\"padding:14px 16px;\">");
+            sb.Append(overviews ? "<td valign=\"top\" style=\"padding:14px 16px;\">" : "<td valign=\"middle\" style=\"padding:10px 14px;\">");
             var titleHtml = E(e.Title);
             if (link.Length > 0) titleHtml = $"<a href=\"{E(link)}\" style=\"color:{p.Fg};text-decoration:none;\">{titleHtml}</a>";
             sb.Append($"<div class=\"nl-fg\" style=\"font-size:18px;font-weight:700;color:{p.Fg};\">{titleHtml}</div>");

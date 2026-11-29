@@ -30,7 +30,7 @@ namespace EmbyNewsletter.Tests
             {
                 var s = new Strings(lang);
                 var issue = new Issue { Title = s.DefaultTitle, Intro = s.DefaultIntro, ServerName = "KongFlix", ServerUrl = "https://emby.whivil.eu", Language = lang,
-                    Since = t0.AddDays(-7), Until = t0, Theme = Theme.Automatic };
+                    Since = t0.AddDays(-7), Until = t0, Theme = Theme.Automatic, HideOverviewsAbove = 3 };
                 foreach (var id in new long[] { 1, 2, 100, 200 }) issue.Posters[id] = "poster-" + id + ".png";
                 var html = Template.Html(issue, Grouper.Group(items, s), s);
                 Assert.Contains("Severance", html);
