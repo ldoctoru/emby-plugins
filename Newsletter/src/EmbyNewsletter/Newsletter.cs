@@ -11,9 +11,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using EmbyNewsletter.Core;
 using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Drawing;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.Querying;
@@ -30,12 +32,16 @@ namespace EmbyNewsletter
         public int LastEntries { get; set; }
         public int LastRecipients { get; set; }
         public string LastError { get; set; } = "";
+        public DateTimeOffset? LastTestAt { get; set; }
+        public string LastTestResult { get; set; } = "";
+        public bool LastTestOk { get; set; }
     }
 
     /// <summary>Collects new titles from Emby, builds the email and sends it.</summary>
     public sealed class Newsletter
     {
         readonly ILibraryManager library;
+        readonly IImageProcessor images;
         readonly IJsonSerializer json;
         readonly IApplicationPaths paths;
         readonly ILogger log;
@@ -43,9 +49,12 @@ namespace EmbyNewsletter
 
         static readonly object StateLock = new object();
 
-        public Newsletter(ILibraryManager library, IJsonSerializer json, IApplicationPaths paths, ILogger log, string serverName)
+        const int PosterWidth = 180;
+
+        public Newsletter(ILibraryManager library, IImageProcessor images, IJsonSerializer json, IApplicationPaths paths, ILogger log, string serverName)
         {
             this.library = library;
+            this.images = images;
             this.json = json;
             this.paths = paths;
             this.log = log;
@@ -84,7 +93,8 @@ namespace EmbyNewsletter
                 MaxEntries = o.MaxEntries,
                 HideOverviewsAbove = o.HideOverviewsAbove,
                 Since = since,
-                Until = now
+                Until = now,
+                Theme = o.Theme
             };
         }
 
@@ -157,7 +167,81 @@ namespace EmbyNewsletter
         }
 
         /// <summary>Sends one email per recipient. Returns the addresses that failed (with the reason).</summary>
-        public async Task<List<string>> SendAsync(PluginOptions o, IList<string> recipients, string subject, string html, string text, CancellationToken ct)
+        /// <summary>
+        /// Posters for the entries that will be shown: Embedded = JPEGs resized by Emby (bytes per LinkId, referenced as
+        /// cid:pN); FromTheServer = image URLs; Off = none.
+        /// </summary>
+        public async Task<Dictionary<long, byte[]>> PreparePostersAsync(PluginOptions o, Issue issue, IList<Entry> entries, CancellationToken ct)
+        {
+            var bytes = new Dictionary<long, byte[]>();
+            issue.Posters = new Dictionary<long, string>();
+            if (o.Posters == PosterMode.Off) return bytes;
+            var sw = Stopwatch.StartNew();
+            int fallback = 0;
+            foreach (var e in entries.Take(issue.MaxEntries > 0 ? issue.MaxEntries : entries.Count))
+            {
+                var item = library.GetItemById(e.LinkId);
+                if (item == null || !item.HasImage(ImageType.Primary, 0)) continue;
+                if (o.Posters == PosterMode.Embedded)
+                {
+                    var data = await ResizeAsync(item, ct).ConfigureAwait(false);
+                    if (data != null)
+                    {
+                        bytes[e.LinkId] = data;
+                        issue.Posters[e.LinkId] = "cid:" + Issue.PosterContentId(e.LinkId);
+                        continue;
+                    }
+                    fallback++;
+                }
+                var url = Issue.PosterUrl(o.ServerUrl, e.LinkId, PosterWidth);
+                if (url.Length > 0) issue.Posters[e.LinkId] = url;
+            }
+            log.Info("Newsletter: posters {0}: {1} embedded ({2} KB), {3} from the server, {4} ms", o.Posters, bytes.Count,
+                bytes.Values.Sum(b => b.Length) / 1024, issue.Posters.Count - bytes.Count, sw.ElapsedMilliseconds);
+            if (fallback > 0) log.Warn("Newsletter: {0} posters couldn't be resized and are loaded from the server instead", fallback);
+            return bytes;
+        }
+
+        async Task<byte[]> ResizeAsync(BaseItem item, CancellationToken ct)
+        {
+            try
+            {
+                var info = item.GetImageInfo(ImageType.Primary, 0);
+                var options = new ImageProcessingOptions
+                {
+                    Item = item,
+                    ItemId = item.InternalId,
+                    Image = info,
+                    ImageIndex = 0,
+                    MaxWidth = PosterWidth,
+                    Quality = 80,
+                    Enhancers = Array.Empty<MediaBrowser.Controller.Providers.IImageEnhancer>(),
+                    SupportedOutputFormats = new[] { ImageFormat.Jpg }
+                };
+                using (var ms = new MemoryStream())
+                {
+                    await images.ProcessImage(options, ms, ct).ConfigureAwait(false);
+                    if (ms.Length > 0 && ms.Length < 400 * 1024) return ms.ToArray();
+                }
+            }
+            catch (Exception e)
+            {
+                log.Debug("Newsletter: resizing the poster of {0} failed: {1}", item.Name, e.Message);
+            }
+            // the original file when it's already small
+            try
+            {
+                var path = item.GetImagePath(ImageType.Primary, 0);
+                if (!string.IsNullOrEmpty(path) && File.Exists(path) && new FileInfo(path).Length <= 250 * 1024
+                    && (path.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)))
+                    return File.ReadAllBytes(path);
+            }
+            catch (Exception) { }
+            return null;
+        }
+
+        public async Task<List<string>> SendAsync(PluginOptions o, IList<string> recipients, string subject, string html, string text, CancellationToken ct,
+            IDictionary<long, byte[]> posters = null)
         {
             var failed = new List<string>();
             var fromAddress = string.IsNullOrWhiteSpace(o.FromAddress) ? o.SmtpUser : o.FromAddress.Trim();
@@ -188,7 +272,20 @@ namespace EmbyNewsletter
                             msg.SubjectEncoding = Encoding.UTF8;
                             msg.BodyEncoding = Encoding.UTF8;
                             msg.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(text, Encoding.UTF8, MediaTypeNames.Text.Plain));
-                            msg.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(html, Encoding.UTF8, MediaTypeNames.Text.Html));
+                            var htmlView = AlternateView.CreateAlternateViewFromString(html, Encoding.UTF8, MediaTypeNames.Text.Html);
+                            if (posters != null)
+                            {
+                                foreach (var kv in posters)
+                                {
+                                    var res = new LinkedResource(new MemoryStream(kv.Value), MediaTypeNames.Image.Jpeg)
+                                    {
+                                        ContentId = Issue.PosterContentId(kv.Key),
+                                        TransferEncoding = TransferEncoding.Base64
+                                    };
+                                    htmlView.LinkedResources.Add(res);
+                                }
+                            }
+                            msg.AlternateViews.Add(htmlView);
                             await client.SendMailAsync(msg).ConfigureAwait(false);
                             log.Info("Newsletter: sent to {0}", Mask(to));
                         }
@@ -246,11 +343,19 @@ namespace EmbyNewsletter
                 subject = s.Fill(s.TestSubject, issue.ServerName, issue.Since, issue.Until);
                 preface = s.TestBody;
             }
+            var posters = await PreparePostersAsync(o, issue, entries, ct).ConfigureAwait(false);
             var html = Template.Html(issue, entries, s, preface);
             var text = Template.Text(issue, entries, s, preface);
-            var failed = await SendAsync(o, to, subject, html, text, ct).ConfigureAwait(false);
+            var failed = await SendAsync(o, to, subject, html, text, ct, posters).ConfigureAwait(false);
             var result = $"{entries.Count} entries to {to.Count - failed.Count} of {to.Count} recipients" +
                          (failed.Count > 0 ? ". Failed: " + string.Join("; ", failed) : ".");
+            if (test)
+            {
+                state.LastTestAt = now;
+                state.LastTestResult = result;
+                state.LastTestOk = failed.Count == 0;
+                WriteState(state);
+            }
             if (!test && failed.Count < to.Count)
             {
                 state.LastSentUtc = now;

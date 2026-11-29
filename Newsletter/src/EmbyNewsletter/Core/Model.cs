@@ -9,6 +9,12 @@ namespace EmbyNewsletter.Core
 
     public enum Frequency { Off, Weekly, EveryTwoWeeks, Monthly }
 
+    /// <summary>Automatic = light, switching to dark in mail apps set to dark mode.</summary>
+    public enum Theme { Automatic, Light, Dark }
+
+    /// <summary>Embedded = attached inside the email; FromTheServer = loaded from the server address when opened.</summary>
+    public enum PosterMode { Embedded, FromTheServer, Off }
+
     /// <summary>A film or an episode added to Emby (filled by the plugin from the library).</summary>
     public sealed class NewItem
     {
@@ -80,6 +86,17 @@ namespace EmbyNewsletter.Core
         public int HideOverviewsAbove { get; set; } = 10;
         public DateTimeOffset Since { get; set; }
         public DateTimeOffset Until { get; set; }
+        public Theme Theme { get; set; } = Theme.Automatic;
+
+        /// <summary>Poster image source per entry LinkId ("cid:p123" or an https URL); missing = no poster.</summary>
+        public IDictionary<long, string> Posters { get; set; } = new Dictionary<long, string>();
+
+        public static string PosterContentId(long id) => "p" + id.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>The server's poster address (no token needed for images).</summary>
+        public static string PosterUrl(string serverUrl, long id, int width) =>
+            string.IsNullOrWhiteSpace(serverUrl) ? "" :
+            serverUrl.TrimEnd('/') + "/emby/Items/" + id.ToString(CultureInfo.InvariantCulture) + "/Images/Primary?maxWidth=" + width.ToString(CultureInfo.InvariantCulture) + "&quality=80";
 
         public string LinkFor(long id) =>
             string.IsNullOrWhiteSpace(ServerUrl) ? "" : ServerUrl.TrimEnd('/') + "/web/index.html#!/item?id=" + id.ToString(CultureInfo.InvariantCulture);

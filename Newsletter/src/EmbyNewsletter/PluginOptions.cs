@@ -50,6 +50,14 @@ namespace EmbyNewsletter
         [DisplayName("Language")]
         public Language Language { get; set; } = Language.English;
 
+        [DisplayName("Theme")]
+        [Description("Automatic: light, and dark in mail apps set to dark mode.")]
+        public Theme Theme { get; set; } = Theme.Automatic;
+
+        [DisplayName("Posters")]
+        [Description("Embedded: attached inside the email (always shows). From the Server: loaded from the server address when the email is opened (smaller email). Off: no pictures.")]
+        public PosterMode Posters { get; set; } = PosterMode.Embedded;
+
         [DisplayName("Recipients")]
         [Description("One email address per line.")]
         [EditMultiline(5)]
