@@ -1,0 +1,271 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Mail;
+using System.Net.Mime;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using EmbyNewsletter.Core;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Logging;
+using MediaBrowser.Model.Querying;
+using MediaBrowser.Model.Serialization;
+
+namespace EmbyNewsletter
+{
+    /// <summary>What was sent last (kept in Emby's plugin configuration folder).</summary>
+    public sealed class SendState
+    {
+        public DateTimeOffset? LastSentUtc { get; set; }
+        /// <summary>The planned slot (server local time) the last scheduled send was for.</summary>
+        public DateTime? LastSlot { get; set; }
+        public int LastEntries { get; set; }
+        public int LastRecipients { get; set; }
+        public string LastError { get; set; } = "";
+    }
+
+    /// <summary>Collects new titles from Emby, builds the email and sends it.</summary>
+    public sealed class Newsletter
+    {
+        readonly ILibraryManager library;
+        readonly IJsonSerializer json;
+        readonly IApplicationPaths paths;
+        readonly ILogger log;
+        readonly string serverName;
+
+        static readonly object StateLock = new object();
+
+        public Newsletter(ILibraryManager library, IJsonSerializer json, IApplicationPaths paths, ILogger log, string serverName)
+        {
+            this.library = library;
+            this.json = json;
+            this.paths = paths;
+            this.log = log;
+            this.serverName = serverName;
+        }
+
+        string StatePath => Path.Combine(paths.PluginConfigurationsPath, "EmbyNewsletter.state.json");
+
+        public SendState ReadState()
+        {
+            lock (StateLock)
+            {
+                try { return File.Exists(StatePath) ? json.DeserializeFromFile<SendState>(StatePath) ?? new SendState() : new SendState(); }
+                catch (Exception e) { log.Warn("Newsletter: can't read {0}: {1}", StatePath, e.Message); return new SendState(); }
+            }
+        }
+
+        public void WriteState(SendState s)
+        {
+            lock (StateLock) json.SerializeToFile(s, StatePath);
+        }
+
+        public string ServerName(PluginOptions o) => string.IsNullOrWhiteSpace(o.ServerName) ? serverName : o.ServerName.Trim();
+
+        public Issue NewIssue(PluginOptions o, SendState state, DateTimeOffset now)
+        {
+            var s = new Strings(o.Language);
+            var since = state.LastSentUtc ?? now.AddDays(-Math.Max(1, o.LookbackDays));
+            return new Issue
+            {
+                Title = string.IsNullOrWhiteSpace(o.Title) ? s.DefaultTitle : o.Title,
+                Intro = string.IsNullOrWhiteSpace(o.Intro) ? s.DefaultIntro : o.Intro,
+                ServerUrl = (o.ServerUrl ?? "").Trim(),
+                ServerName = ServerName(o),
+                Language = o.Language,
+                MaxEntries = o.MaxEntries,
+                HideOverviewsAbove = o.HideOverviewsAbove,
+                Since = since,
+                Until = now
+            };
+        }
+
+        /// <summary>Films and episodes added in (since, until] in the chosen libraries, as newsletter entries.</summary>
+        public List<Entry> Collect(PluginOptions o, Issue issue)
+        {
+            var sw = Stopwatch.StartNew();
+            var wanted = new HashSet<string>((o.Libraries ?? "").Split(',', ';').Select(t => t.Trim()).Where(t => t.Length > 0), StringComparer.OrdinalIgnoreCase);
+            var parents = new List<long>();
+            foreach (var f in library.GetVirtualFolders() ?? new List<VirtualFolderInfo>())
+            {
+                var ct = f.CollectionType ?? "";
+                if (ct.Length > 0 && ct != "movies" && ct != "tvshows" && ct != "mixed") continue;
+                if (wanted.Count > 0 && !wanted.Contains(f.Name)) continue;
+                BaseItem folder = long.TryParse(f.ItemId, out var n) ? library.GetItemById(n) : Guid.TryParse(f.ItemId, out var g) ? library.GetItemById(g) : null;
+                if (folder != null) parents.Add(folder.InternalId);
+            }
+            var types = new List<string>();
+            if (o.IncludeMovies) types.Add("Movie");
+            if (o.IncludeSeries) types.Add("Episode");
+            if (parents.Count == 0 || types.Count == 0) return new List<Entry>();
+
+            var items = library.GetItemList(new InternalItemsQuery
+            {
+                IncludeItemTypes = types.ToArray(),
+                Recursive = true,
+                IsVirtualItem = false,
+                AncestorIds = parents.ToArray(),
+                MinDateCreated = issue.Since,
+                OrderBy = new[] { (ItemSortBy.DateCreated, SortOrder.Descending) }
+            }).Where(i => i.DateCreated > issue.Since && i.DateCreated <= issue.Until).ToList();
+
+            var news = items.Select(i => ToNewItem(i, issue.Since)).Where(n => n != null).ToList();
+            var entries = Grouper.Group(news, new Strings(o.Language));
+            log.Info("Newsletter: {0} titles added since {1:u} → {2} entries ({3} ms)", news.Count, issue.Since, entries.Count, sw.ElapsedMilliseconds);
+            return entries;
+        }
+
+        static NewItem ToNewItem(BaseItem i, DateTimeOffset since)
+        {
+            var n = new NewItem
+            {
+                Id = i.InternalId,
+                Name = i.Name ?? "",
+                Year = i.ProductionYear,
+                DateCreated = i.DateCreated,
+                Genres = i.Genres ?? Array.Empty<string>(),
+                Overview = i.Overview ?? "",
+                RuntimeMinutes = i.RunTimeTicks.HasValue ? (int)(i.RunTimeTicks.Value / TimeSpan.TicksPerMinute) : 0,
+                Rating = i.CommunityRating,
+                OfficialRating = i.OfficialRating ?? ""
+            };
+            if (i is Episode ep)
+            {
+                var series = ep.Series;
+                if (series == null) return null;
+                n.IsEpisode = true;
+                n.SeriesId = series.InternalId;
+                n.SeriesName = series.Name ?? ep.SeriesName ?? "";
+                n.SeriesOverview = series.Overview ?? "";
+                n.SeriesGenres = series.Genres ?? Array.Empty<string>();
+                n.SeriesYear = series.ProductionYear;
+                n.SeriesRating = series.CommunityRating;
+                n.SeriesIsNew = series.DateCreated > since;
+                n.OfficialRating = series.OfficialRating ?? n.OfficialRating;
+                n.Season = ep.ParentIndexNumber;
+                n.Episode = ep.IndexNumber;
+            }
+            return n;
+        }
+
+        /// <summary>Sends one email per recipient. Returns the addresses that failed (with the reason).</summary>
+        public async Task<List<string>> SendAsync(PluginOptions o, IList<string> recipients, string subject, string html, string text, CancellationToken ct)
+        {
+            var failed = new List<string>();
+            var fromAddress = string.IsNullOrWhiteSpace(o.FromAddress) ? o.SmtpUser : o.FromAddress.Trim();
+            var fromName = string.IsNullOrWhiteSpace(o.FromName) ? ServerName(o) : o.FromName.Trim();
+            if (string.IsNullOrWhiteSpace(o.SmtpHost) || string.IsNullOrWhiteSpace(fromAddress))
+                throw new InvalidOperationException("Set SMTP Server and SMTP User (or From Address) first.");
+
+            using (var client = new SmtpClient(o.SmtpHost.Trim(), o.SmtpPort))
+            {
+                client.EnableSsl = o.SmtpTls;
+                client.DeliveryMethod = SmtpDeliveryMethod.Network;
+                client.Timeout = 30000;
+                if (!string.IsNullOrEmpty(o.SmtpUser))
+                {
+                    client.UseDefaultCredentials = false;
+                    client.Credentials = new NetworkCredential(o.SmtpUser.Trim(), (o.SmtpPassword ?? "").Replace(" ", ""));
+                }
+                foreach (var to in recipients)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    try
+                    {
+                        using (var msg = new MailMessage())
+                        {
+                            msg.From = new MailAddress(fromAddress, fromName, Encoding.UTF8);
+                            msg.To.Add(new MailAddress(to));
+                            msg.Subject = subject;
+                            msg.SubjectEncoding = Encoding.UTF8;
+                            msg.BodyEncoding = Encoding.UTF8;
+                            msg.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(text, Encoding.UTF8, MediaTypeNames.Text.Plain));
+                            msg.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(html, Encoding.UTF8, MediaTypeNames.Text.Html));
+                            await client.SendMailAsync(msg).ConfigureAwait(false);
+                            log.Info("Newsletter: sent to {0}", Mask(to));
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        var why = e.InnerException != null ? e.Message + " (" + e.InnerException.Message + ")" : e.Message;
+                        log.Warn("Newsletter: sending to {0} failed: {1}", Mask(to), why);
+                        failed.Add(to + ": " + why);
+                    }
+                }
+            }
+            return failed;
+        }
+
+        /// <summary>"liviu@pine.ro" → "li***@pine.ro" for the log.</summary>
+        public static string Mask(string address)
+        {
+            int at = address.IndexOf('@');
+            if (at <= 0) return "***";
+            return address.Substring(0, Math.Min(2, at)) + "***" + address.Substring(at);
+        }
+
+        /// <summary>Builds and sends an issue to the recipients. Records it in the state unless it's a test.</summary>
+        public async Task<string> RunAsync(PluginOptions o, bool test, DateTime? slot, CancellationToken ct)
+        {
+            var s = new Strings(o.Language);
+            var state = ReadState();
+            var now = DateTimeOffset.UtcNow;
+            var issue = NewIssue(o, state, now);
+            var entries = Collect(o, issue);
+            List<string> to;
+            if (test)
+            {
+                var addr = string.IsNullOrWhiteSpace(o.TestAddress) ? o.SmtpUser : o.TestAddress.Trim();
+                to = Schedule.ParseRecipients(addr);
+                if (to.Count == 0) return "No test address: fill Test Address or SMTP User.";
+            }
+            else
+            {
+                to = Schedule.ParseRecipients(o.Recipients);
+                if (to.Count == 0) return "No recipients: add email addresses under Recipients.";
+                if (entries.Count == 0)
+                {
+                    if (slot.HasValue) { state.LastSlot = slot; WriteState(state); }
+                    return "Nothing new since " + s.Date(issue.Since) + "; nothing sent.";
+                }
+            }
+
+            var subjectTemplate = string.IsNullOrWhiteSpace(o.Subject) ? s.DefaultSubject : o.Subject;
+            var subject = s.Fill(subjectTemplate, issue.ServerName, issue.Since, issue.Until);
+            var preface = "";
+            if (test)
+            {
+                subject = s.Fill(s.TestSubject, issue.ServerName, issue.Since, issue.Until);
+                preface = s.TestBody;
+            }
+            var html = Template.Html(issue, entries, s, preface);
+            var text = Template.Text(issue, entries, s, preface);
+            var failed = await SendAsync(o, to, subject, html, text, ct).ConfigureAwait(false);
+            var result = $"{entries.Count} entries to {to.Count - failed.Count} of {to.Count} recipients" +
+                         (failed.Count > 0 ? ". Failed: " + string.Join("; ", failed) : ".");
+            if (!test && failed.Count < to.Count)
+            {
+                state.LastSentUtc = now;
+                if (slot.HasValue) state.LastSlot = slot;
+                state.LastEntries = entries.Count;
+                state.LastRecipients = to.Count - failed.Count;
+                state.LastError = failed.Count > 0 ? string.Join("; ", failed) : "";
+                WriteState(state);
+            }
+            else if (!test)
+            {
+                state.LastError = string.Join("; ", failed);
+                WriteState(state);
+            }
+            return result;
+        }
+    }
+}

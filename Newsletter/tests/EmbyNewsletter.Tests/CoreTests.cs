@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using EmbyNewsletter.Core;
+using Xunit;
+
+namespace EmbyNewsletter.Tests
+{
+    public class GrouperTests
+    {
+        static readonly DateTimeOffset T0 = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
+        static readonly Strings En = new Strings(Language.English);
+
+        static NewItem Film(long id, string name, double hours) =>
+            new NewItem { Id = id, Name = name, Year = 2025, DateCreated = T0.AddHours(hours), Genres = new[] { "Drama" }, RuntimeMinutes = 134, Rating = 7.8f };
+
+        static NewItem Ep(long series, string show, int season, int ep, double hours, bool isNew = false) => new NewItem
+        {
+            Id = series * 1000 + season * 100 + ep, IsEpisode = true, Name = "E" + ep, SeriesId = series, SeriesName = show,
+            Season = season, Episode = ep, DateCreated = T0.AddHours(hours), SeriesIsNew = isNew, SeriesYear = 2022, Overview = "Episode plot", SeriesOverview = "Show plot"
+        };
+
+        [Fact]
+        public void GroupsEpisodesBySeriesAndSeason()
+        {
+            var entries = Grouper.Group(new[] { Ep(1, "Severance", 2, 1, 1), Ep(1, "Severance", 2, 2, 2), Ep(1, "Severance", 2, 3, 3), Ep(1, "Severance", 1, 9, 0) }, En);
+            Assert.Equal(2, entries.Count);
+            var s2 = entries.Single(e => e.Detail.StartsWith("Season 2"));
+            Assert.Equal("Season 2 · 3 new episodes (E1–E3)", s2.Detail);
+            Assert.Equal(1, s2.LinkId);
+            Assert.Equal("Show plot", s2.Overview);
+            Assert.Equal("Season 1 · 1 new episode (E9)", entries.Single(e => e.Detail.StartsWith("Season 1")).Detail);
+            Assert.Equal("Episode plot", entries.Single(e => e.Detail.StartsWith("Season 1")).Overview);
+        }
+
+        [Fact]
+        public void NewSeriesIsOneEntry()
+        {
+            var entries = Grouper.Group(new[] { Ep(2, "The Bear", 1, 1, 1, true), Ep(2, "The Bear", 1, 2, 1, true), Ep(2, "The Bear", 2, 1, 1, true) }, En);
+            var e = Assert.Single(entries);
+            Assert.Equal(EntryKind.NewSeries, e.Kind);
+            Assert.Equal("New series · 2 seasons · 3 new episodes", e.Detail);
+        }
+
+        [Fact]
+        public void FilmsAndShowsNewestFirst()
+        {
+            var entries = Grouper.Group(new[] { Film(10, "Old", 1), Ep(1, "Show", 1, 1, 5), Film(11, "New", 9) }, En);
+            Assert.Equal(new[] { "New", "Show", "Old" }, entries.Select(e => e.Title));
+        }
+
+        [Fact]
+        public void MetaLineForFilm() =>
+            Assert.Equal("2025 · Drama · 2h 14m · ★ 7.8", Grouper.Group(new[] { Film(1, "A", 0) }, En)[0].MetaLine(En));
+
+        [Theory]
+        [InlineData(new[] { 1, 2, 3, 4, 7, 9, 10 }, "E1–E4, E7, E9–E10")]
+        [InlineData(new[] { 5 }, "E5")]
+        [InlineData(new int[0], "")]
+        public void EpisodeRanges(int[] numbers, string expected) => Assert.Equal(expected, Grouper.Ranges(numbers));
+    }
+
+    public class StringsTests
+    {
+        [Fact]
+        public void RomanianPluralsAndDates()
+        {
+            var ro = new Strings(Language.Romana);
+            Assert.Equal("1 episod nou", ro.EpisodesCount(1));
+            Assert.Equal("4 episoade noi", ro.EpisodesCount(4));
+            Assert.Equal("20 de episoade noi", ro.EpisodesCount(20));
+            Assert.Equal("29 noiembrie 2026", ro.Date(new DateTimeOffset(2026, 11, 29, 0, 0, 0, TimeSpan.Zero)));
+            Assert.Equal("2 h 05 min", ro.Runtime(125));
+        }
+
+        [Fact]
+        public void EnglishDateAndFill()
+        {
+            var en = new Strings(Language.English);
+            var from = new DateTimeOffset(2026, 11, 22, 0, 0, 0, TimeSpan.Zero);
+            var to = new DateTimeOffset(2026, 11, 29, 0, 0, 0, TimeSpan.Zero);
+            Assert.Equal("Films and series added from November 22, 2026 to November 29, 2026.", en.Fill(en.DefaultIntro, "KongFlix", from, to));
+            Assert.Equal("New on KongFlix", en.Fill(en.DefaultSubject, "KongFlix", from, to));
+        }
+    }
+
+    public class ScheduleTests
+    {
+        [Fact]
+        public void WeeklySlotIsLastSundayAtHour()
+        {
+            // Tuesday 2026-12-01 09:00 → Sunday 2026-11-29 10:00
+            Assert.Equal(new DateTime(2026, 11, 29, 10, 0, 0), Schedule.LastSlot(new DateTime(2026, 12, 1, 9, 0, 0), Frequency.Weekly, DayOfWeek.Sunday, 1, 10));
+            // Sunday 09:00, before the hour → the previous Sunday
+            Assert.Equal(new DateTime(2026, 11, 22, 10, 0, 0), Schedule.LastSlot(new DateTime(2026, 11, 29, 9, 0, 0), Frequency.Weekly, DayOfWeek.Sunday, 1, 10));
+        }
+
+        [Fact]
+        public void EveryTwoWeeksSkipsOddWeeks()
+        {
+            var start = new DateTime(2026, 11, 1, 12, 0, 0);
+            var slots = Enumerable.Range(0, 60).Select(d => Schedule.LastSlot(start.AddDays(d), Frequency.EveryTwoWeeks, DayOfWeek.Sunday, 1, 10).Value).Distinct().ToList();
+            Assert.True(slots.Count >= 4);
+            Assert.All(slots, x => Assert.Equal(DayOfWeek.Sunday, x.DayOfWeek));
+            for (int i = 1; i < slots.Count; i++) Assert.Equal(14, (slots[i] - slots[i - 1]).TotalDays);
+        }
+
+        [Fact]
+        public void MonthlyCapsAtMonthEnd()
+        {
+            Assert.Equal(new DateTime(2026, 11, 30, 8, 0, 0), Schedule.LastSlot(new DateTime(2026, 12, 15, 0, 0, 0), Frequency.Monthly, DayOfWeek.Sunday, 31, 8));
+            Assert.Equal(new DateTime(2026, 12, 1, 8, 0, 0), Schedule.LastSlot(new DateTime(2026, 12, 1, 8, 30, 0), Frequency.Monthly, DayOfWeek.Sunday, 1, 8));
+        }
+
+        [Fact]
+        public void OffHasNoSlot() => Assert.Null(Schedule.LastSlot(DateTime.Now, Frequency.Off, DayOfWeek.Sunday, 1, 10));
+
+        [Fact]
+        public void DueOncePerSlotAndNotAfterLongOutage()
+        {
+            var slot = new DateTime(2026, 11, 29, 10, 0, 0);
+            Assert.True(Schedule.IsDue(slot.AddMinutes(10), slot, null));
+            Assert.False(Schedule.IsDue(slot.AddMinutes(20), slot, slot));
+            Assert.True(Schedule.IsDue(slot.AddMinutes(20), slot, slot.AddDays(-7)));
+            Assert.False(Schedule.IsDue(slot.AddHours(13), slot, slot.AddDays(-7)));
+            Assert.False(Schedule.IsDue(slot, null, null));
+        }
+
+        [Fact]
+        public void ParsesRecipients()
+        {
+            var list = Schedule.ParseRecipients("a@x.ro\n b@y.com ; A@x.ro, not-an-address,\nc d@z.ro\n");
+            Assert.Equal(new[] { "a@x.ro", "b@y.com" }, list);
+        }
+    }
+
+    public class TemplateTests
+    {
+        static Issue NewIssue(int max = 20, int hideAbove = 10) => new Issue
+        {
+            Title = "What's new on {server}", Intro = "From {from}", ServerName = "KongFlix", ServerUrl = "https://emby.example",
+            MaxEntries = max, HideOverviewsAbove = hideAbove,
+            Since = new DateTimeOffset(2026, 11, 22, 0, 0, 0, TimeSpan.Zero), Until = new DateTimeOffset(2026, 11, 29, 0, 0, 0, TimeSpan.Zero)
+        };
+
+        static List<Entry> Entries(int n) => Enumerable.Range(1, n).Select(i => new Entry
+        {
+            Kind = i % 2 == 0 ? EntryKind.Episodes : EntryKind.Movie, LinkId = i, Title = "Title <" + i + ">", Overview = "Plot " + i, Detail = i % 2 == 0 ? "Season 1 · 1 new episode" : ""
+        }).ToList();
+
+        [Fact]
+        public void HtmlEscapesAndLinks()
+        {
+            var html = Template.Html(NewIssue(), Entries(2), new Strings(Language.English));
+            Assert.Contains("Title &lt;1&gt;", html);
+            Assert.DoesNotContain("Title <1>", html);
+            Assert.Contains("https://emby.example/web/index.html#!/item?id=1", html);
+            Assert.Contains("What&#39;s new on KongFlix", html);
+            Assert.Contains("Plot 1", html);
+            Assert.Contains(">Films<", html);
+            Assert.Contains(">Series<", html);
+        }
+
+        [Fact]
+        public void CapsEntriesAndHidesPlotsWhenLong()
+        {
+            var html = Template.Html(NewIssue(max: 5, hideAbove: 10), Entries(12), new Strings(Language.English));
+            Assert.Contains("…and 7 more", html);
+            Assert.DoesNotContain("Plot 1<", html);
+            Assert.DoesNotContain("Title &lt;6&gt;", html);
+        }
+
+        [Fact]
+        public void TextVersionHasTitlesAndLinks()
+        {
+            var text = Template.Text(NewIssue(), Entries(2), new Strings(Language.Romana));
+            Assert.Contains("• Title <2> — Season 1 · 1 new episode", text);
+            Assert.Contains("https://emby.example/web/index.html#!/item?id=2", text);
+            Assert.Contains("Primești acest e-mail", text);
+        }
+
+        [Fact]
+        public void EmptyIssueSaysNothingNew() =>
+            Assert.Contains("Nothing new in this period.", Template.Html(NewIssue(), new List<Entry>(), new Strings(Language.English)));
+
+        [Fact]
+        public void TestPrefaceShown() =>
+            Assert.Contains("The email settings work", Template.Html(NewIssue(), Entries(1), new Strings(Language.English), new Strings(Language.English).TestBody));
+    }
+}
