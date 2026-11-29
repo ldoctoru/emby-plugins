@@ -202,6 +202,44 @@ namespace EmbyNewsletter
             return bytes;
         }
 
+        /// <summary>Poster JPEGs with captions for Telegram (always resized here, whatever the email's poster mode).</summary>
+        async Task<List<(byte[] Jpeg, string Caption)>> TelegramPostersAsync(Issue issue, IList<Entry> entries, IDictionary<long, byte[]> already, CancellationToken ct)
+        {
+            var list = new List<(byte[], string)>();
+            foreach (var e in entries.Take(issue.MaxEntries > 0 ? issue.MaxEntries : entries.Count))
+            {
+                byte[] data = null;
+                if (already != null) already.TryGetValue(e.LinkId, out data);
+                if (data == null)
+                {
+                    var item = library.GetItemById(e.LinkId);
+                    if (item == null || !item.HasImage(ImageType.Primary, 0)) continue;
+                    data = await ResizeAsync(item, ct).ConfigureAwait(false);
+                }
+                if (data != null) list.Add((data, TelegramFormat.Caption(e)));
+            }
+            return list;
+        }
+
+        /// <summary>Posts the issue to the Telegram chats; returns "" when off, else a short result.</summary>
+        async Task<(string Text, bool Ok, bool AnySent)> SendTelegramAsync(PluginOptions o, Issue issue, IList<Entry> entries, Strings s, string preface,
+            IDictionary<long, byte[]> posters, CancellationToken ct)
+        {
+            if (!o.TelegramEnabled) return ("", true, false);
+            var chats = TelegramFormat.ParseChats(o.TelegramChats);
+            if (string.IsNullOrWhiteSpace(o.TelegramToken) || chats.Count == 0)
+                return ("Telegram: set the bot token and at least one chat id.", false, false);
+            var sw = Stopwatch.StartNew();
+            var messages = TelegramFormat.Messages(issue, entries, s, preface);
+            var photos = o.TelegramPosters ? await TelegramPostersAsync(issue, entries, posters, ct).ConfigureAwait(false) : new List<(byte[], string)>();
+            var client = new TelegramClient(o.TelegramToken);
+            var failed = await client.SendIssueAsync(chats, messages, photos, ct).ConfigureAwait(false);
+            log.Info("Newsletter: Telegram bot {0}: {1} messages + {2} posters to {3} of {4} chats in {5} ms{6}", TelegramFormat.MaskToken(o.TelegramToken),
+                messages.Count, photos.Count, chats.Count - failed.Count, chats.Count, sw.ElapsedMilliseconds, failed.Count > 0 ? "; failed: " + string.Join("; ", failed) : "");
+            var text = $"Telegram: {chats.Count - failed.Count} of {chats.Count} chats" + (failed.Count > 0 ? " (failed: " + string.Join("; ", failed) + ")" : "");
+            return (text, failed.Count == 0, failed.Count < chats.Count);
+        }
+
         async Task<byte[]> ResizeAsync(BaseItem item, CancellationToken ct)
         {
             try
@@ -322,12 +360,12 @@ namespace EmbyNewsletter
             {
                 var addr = string.IsNullOrWhiteSpace(o.TestAddress) ? o.SmtpUser : o.TestAddress.Trim();
                 to = Schedule.ParseRecipients(addr);
-                if (to.Count == 0) return "No test address: fill Test Address or SMTP User.";
+                if (to.Count == 0 && !o.TelegramEnabled) return "No test address: fill Test Address or SMTP User.";
             }
             else
             {
                 to = Schedule.ParseRecipients(o.Recipients);
-                if (to.Count == 0) return "No recipients: add email addresses under Recipients.";
+                if (to.Count == 0 && !o.TelegramEnabled) return "No recipients: add email addresses under Recipients, or turn on Telegram.";
                 if (entries.Count == 0)
                 {
                     if (slot.HasValue) { state.LastSlot = slot; WriteState(state); }
@@ -346,28 +384,33 @@ namespace EmbyNewsletter
             var posters = await PreparePostersAsync(o, issue, entries, ct).ConfigureAwait(false);
             var html = Template.Html(issue, entries, s, preface);
             var text = Template.Text(issue, entries, s, preface);
-            var failed = await SendAsync(o, to, subject, html, text, ct, posters).ConfigureAwait(false);
-            var result = $"{entries.Count} entries to {to.Count - failed.Count} of {to.Count} recipients" +
-                         (failed.Count > 0 ? ". Failed: " + string.Join("; ", failed) : ".");
+            var failed = to.Count > 0 ? await SendAsync(o, to, subject, html, text, ct, posters).ConfigureAwait(false) : new List<string>();
+            var result = to.Count == 0 ? $"{entries.Count} entries; no email recipients."
+                : $"{entries.Count} entries to {to.Count - failed.Count} of {to.Count} recipients" + (failed.Count > 0 ? ". Failed: " + string.Join("; ", failed) : ".");
+            (string Text, bool Ok, bool AnySent) tg;
+            try { tg = await SendTelegramAsync(o, issue, entries, s, preface, posters, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception e) { log.Warn("Newsletter: Telegram failed: {0}", e.Message); tg = ("Telegram failed: " + e.Message, false, false); }
+            if (tg.Text.Length > 0) result += " " + tg.Text;
             if (test)
             {
                 state.LastTestAt = now;
                 state.LastTestResult = result;
-                state.LastTestOk = failed.Count == 0;
+                state.LastTestOk = failed.Count == 0 && tg.Ok;
                 WriteState(state);
             }
-            if (!test && failed.Count < to.Count)
+            if (!test && ((to.Count > 0 && failed.Count < to.Count) || tg.AnySent))
             {
                 state.LastSentUtc = now;
                 if (slot.HasValue) state.LastSlot = slot;
                 state.LastEntries = entries.Count;
                 state.LastRecipients = to.Count - failed.Count;
-                state.LastError = failed.Count > 0 ? string.Join("; ", failed) : "";
+                state.LastError = string.Join("; ", failed.Concat(tg.Ok ? new string[0] : new[] { tg.Text }));
                 WriteState(state);
             }
             else if (!test)
             {
-                state.LastError = string.Join("; ", failed);
+                state.LastError = string.Join("; ", failed.Concat(tg.Ok ? new string[0] : new[] { tg.Text }));
                 WriteState(state);
             }
             return result;

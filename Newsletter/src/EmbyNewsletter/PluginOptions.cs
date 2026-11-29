@@ -137,8 +137,25 @@ namespace EmbyNewsletter
         [Description("Empty = the SMTP user.")]
         public string FromAddress { get; set; } = "";
 
+        // ---------------------------------------------------------------- Telegram
+        [DisplayName("Also Send to Telegram")]
+        [Description("Posts the newsletter to Telegram chats too: the list with links, then the posters as albums.")]
+        public bool TelegramEnabled { get; set; }
+
+        [DisplayName("Telegram Bot Token")]
+        [Description("From @BotFather (/newbot). Add the bot to the group or channel first.")]
+        [IsPassword]
+        public string TelegramToken { get; set; } = "";
+
+        [DisplayName("Telegram Chats")]
+        [Description("Chat ids separated by commas: a person (710404876), a group (-1001234567890) or a public channel (@name). A person must have started the bot first.")]
+        public string TelegramChats { get; set; } = "";
+
+        [DisplayName("Posters in Telegram")]
+        public bool TelegramPosters { get; set; } = true;
+
         [DisplayName("Send a Test Email When I Save")]
-        [Description("Sends the next issue, marked as a test, to the address below (or the SMTP user). The result shows under Test Email.")]
+        [Description("Sends the next issue, marked as a test, to the address below (or the SMTP user), and to the Telegram chats when Telegram is on. The result shows under Test Email.")]
         public bool SendTestOnSave { get; set; }
 
         [DisplayName("Test Address")]

@@ -106,7 +106,7 @@ namespace EmbyNewsletter
                     using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
                     {
                         var result = CreateNewsletter().RunAsync(o, true, null, cts.Token).GetAwaiter().GetResult();
-                        var ok = result.Contains(" recipients") && !result.Contains("Failed:");
+                        var ok = !result.Contains("Failed") && !result.Contains("failed") && !result.StartsWith("No ") && !result.Contains("set the bot token");
                         lastTest = new StatusItem("Test email", DateTime.Now.ToString("HH:mm") + " · " + result, ok ? ItemStatus.Succeeded : ItemStatus.Failed);
                     }
                 }
