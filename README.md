@@ -1,6 +1,10 @@
 # Emby plugins
 
-Server plugins for Emby (C# / .NET, Emby plugin kit). Nothing here yet.
+Server plugins for Emby (C# / .NET, Emby plugin kit).
+
+| Plugin | What it does |
+|---|---|
+| [Newsletter](Newsletter/) | Emails your users the films and episodes added to Emby, on a schedule. |
 
 Each plugin will get its own folder, a settings page in Dashboard → Plugins, unit tests and a CI build that produces the plugin DLL.
 
