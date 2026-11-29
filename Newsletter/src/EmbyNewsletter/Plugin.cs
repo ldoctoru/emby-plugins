@@ -8,6 +8,7 @@ using MediaBrowser.Common;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller;
+using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Model.Drawing;
@@ -41,7 +42,7 @@ namespace EmbyNewsletter
         public Newsletter CreateNewsletter()
         {
             var server = host.Resolve<IServerApplicationHost>();
-            return new Newsletter(host.Resolve<ILibraryManager>(), host.Resolve<IJsonSerializer>(), host.Resolve<IApplicationPaths>(), log,
+            return new Newsletter(host.Resolve<ILibraryManager>(), host.Resolve<IImageProcessor>(), host.Resolve<IJsonSerializer>(), host.Resolve<IApplicationPaths>(), log,
                 server?.FriendlyName ?? "Emby");
         }
 
@@ -54,11 +55,15 @@ namespace EmbyNewsletter
                 var issue = nl.NewIssue(o, state, DateTimeOffset.UtcNow);
                 var entries = nl.Collect(o, issue);
                 var s = new Strings(o.Language);
-                var next = entries.Count == 0 ? s.NothingNew
-                    : entries.Count + " entries since " + s.Date(issue.Since) + ": " + string.Join(" · ", entries.Take(10).Select(e => e.Title + (e.Detail.Length > 0 ? " (" + e.Detail + ")" : "")));
-                var slot = Schedule.LastSlot(DateTime.Now, o.Frequency, o.Weekday, o.DayOfMonth, o.Hour);
                 var recipients = Schedule.ParseRecipients(o.Recipients).Count;
-                o.Preview = new StatusItem("Next issue", next + " · " + recipients + " recipients · " + When(o), entries.Count > 0 ? ItemStatus.Succeeded : ItemStatus.Unavailable);
+                var nextAt = Timing.NextSlot(DateTime.Now, o.Frequency, o.Weekday, o.DayOfMonth, o.Hour);
+                var text = Timing.NextIssueText(entries.Count, recipients, Timing.When(o.Frequency, o.Weekday, o.DayOfMonth, o.Hour), nextAt,
+                    entries.Take(10).Select(e => e.Title + (e.Detail.Length > 0 ? " (" + e.Detail + ")" : "")));
+                o.Preview = new StatusItem("Next issue", text + " (since " + s.Date(issue.Since) + ")",
+                    recipients == 0 ? ItemStatus.Warning : entries.Count > 0 ? ItemStatus.Succeeded : ItemStatus.Unavailable);
+                if (state.LastTestAt.HasValue)
+                    lastTest = new StatusItem("Test email", state.LastTestAt.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm") + " · " + state.LastTestResult,
+                        state.LastTestOk ? ItemStatus.Succeeded : ItemStatus.Failed);
                 o.LastSent = state.LastSentUtc.HasValue
                     ? new StatusItem("Last sent", state.LastSentUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm") + " · " + state.LastEntries + " entries to " + state.LastRecipients + " recipients" +
                         (state.LastError.Length > 0 ? " · failed: " + state.LastError : ""), state.LastError.Length > 0 ? ItemStatus.Warning : ItemStatus.Succeeded)
@@ -73,19 +78,26 @@ namespace EmbyNewsletter
             return base.OnBeforeShowUI(o);
         }
 
-        static string When(PluginOptions o)
-        {
-            switch (o.Frequency)
-            {
-                case Frequency.Weekly: return "every " + o.Weekday + " at " + o.Hour.ToString("00") + ":00";
-                case Frequency.EveryTwoWeeks: return "every other " + o.Weekday + " at " + o.Hour.ToString("00") + ":00";
-                case Frequency.Monthly: return "on day " + o.DayOfMonth + " of each month at " + o.Hour.ToString("00") + ":00";
-                default: return "automatic sending is off";
-            }
-        }
-
         protected override bool OnOptionsSaving(PluginOptions o)
         {
+            // a changed schedule starts with its next slot: a time that already passed today isn't sent
+            try
+            {
+                var old = GetOptions();
+                if (old.Frequency != o.Frequency || old.Weekday != o.Weekday || old.DayOfMonth != o.DayOfMonth || old.Hour != o.Hour)
+                {
+                    var nl = CreateNewsletter();
+                    var state = nl.ReadState();
+                    state.LastSlot = Schedule.LastSlot(DateTime.Now, o.Frequency, o.Weekday, o.DayOfMonth, o.Hour);
+                    nl.WriteState(state);
+                    log.Info("Newsletter: schedule changed to {0}; next issue {1:yyyy-MM-dd HH:mm}", Timing.When(o.Frequency, o.Weekday, o.DayOfMonth, o.Hour),
+                        Timing.NextSlot(DateTime.Now, o.Frequency, o.Weekday, o.DayOfMonth, o.Hour));
+                }
+            }
+            catch (Exception e)
+            {
+                log.Warn("Newsletter: couldn't re-arm the schedule: {0}", e.Message);
+            }
             if (o.SendTestOnSave)
             {
                 o.SendTestOnSave = false;

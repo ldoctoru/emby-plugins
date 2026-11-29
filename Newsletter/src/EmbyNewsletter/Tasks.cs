@@ -56,7 +56,17 @@ namespace EmbyNewsletter
             var nl = Plugin.Instance.CreateNewsletter();
             var now = DateTime.Now;
             var slot = Schedule.LastSlot(now, o.Frequency, o.Weekday, o.DayOfMonth, o.Hour);
-            if (!Schedule.IsDue(now, slot, nl.ReadState().LastSlot)) return;
+            var state = nl.ReadState();
+            var action = Timing.Decide(now, slot, state.LastSlot);
+            if (action == ScheduleAction.Arm)
+            {
+                // the slot passed before the plugin or this schedule existed: don't send it, wait for the next one
+                state.LastSlot = slot;
+                nl.WriteState(state);
+                log.Info("Newsletter: schedule armed; first issue at {0:yyyy-MM-dd HH:mm}", Timing.NextSlot(now, o.Frequency, o.Weekday, o.DayOfMonth, o.Hour));
+                return;
+            }
+            if (action != ScheduleAction.Send) return;
             log.Info("Newsletter: scheduled issue for {0:yyyy-MM-dd HH:mm}", slot);
             var result = await nl.RunAsync(o, false, slot, cancellationToken).ConfigureAwait(false);
             log.Info("Newsletter: scheduled issue: {0}", result);

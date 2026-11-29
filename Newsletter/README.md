@@ -9,6 +9,9 @@ It runs inside Emby: no API key, no TMDB key, no extra container. Plots, genres,
 - Only what's new since the last issue; nothing is sent when nothing was added.
 - English or Romanian.
 - HTML email built with tables and inline styles (Gmail, Apple Mail, Outlook), plus a plain-text version; titles link to your Emby web app.
+- Theme: Automatic (light, dark in mail apps set to dark mode), Light or Dark; the colour schemes are declared so mail apps don't re-colour it.
+- Posters on every entry: embedded in the email (resized by Emby to 180 px), loaded from the server, or off.
+- A new or changed schedule starts with its next time: a time that already passed isn't sent.
 - Library filter, films / series switches, maximum entries ("…and 12 more"), plots hidden on long issues.
 - Send a test email from the settings page.
 

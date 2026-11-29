@@ -188,3 +188,79 @@ namespace EmbyNewsletter.Tests
             Assert.Contains("The email settings work", Template.Html(NewIssue(), Entries(1), new Strings(Language.English), new Strings(Language.English).TestBody));
     }
 }
+
+namespace EmbyNewsletter.Tests
+{
+    public class Phase2Tests
+    {
+        static Issue NewIssue(Theme theme) => new Issue
+        {
+            Title = "T", Intro = "I", ServerName = "KongFlix", ServerUrl = "https://emby.example", Theme = theme,
+            Since = new DateTimeOffset(2026, 11, 22, 0, 0, 0, TimeSpan.Zero), Until = new DateTimeOffset(2026, 11, 29, 0, 0, 0, TimeSpan.Zero)
+        };
+
+        static readonly List<Entry> One = new List<Entry> { new Entry { Kind = EntryKind.Movie, LinkId = 7, Title = "Film" } };
+
+        [Fact]
+        public void AutomaticDeclaresBothSchemesAndDarkBlock()
+        {
+            var html = Template.Html(NewIssue(Theme.Automatic), One, new Strings(Language.English));
+            Assert.Contains("content=\"light dark\"", html);
+            Assert.Contains("prefers-color-scheme: dark", html);
+            Assert.Contains("background:#f4f4f5", html);
+        }
+
+        [Fact]
+        public void LightAndDarkAreForced()
+        {
+            var light = Template.Html(NewIssue(Theme.Light), One, new Strings(Language.English));
+            Assert.Contains("content=\"light\"", light);
+            Assert.DoesNotContain("prefers-color-scheme", light);
+            var dark = Template.Html(NewIssue(Theme.Dark), One, new Strings(Language.English));
+            Assert.Contains("content=\"dark\"", dark);
+            Assert.Contains("background:#141414", dark);
+            Assert.DoesNotContain("prefers-color-scheme", dark);
+        }
+
+        [Fact]
+        public void PostersEmbeddedUrlOrNone()
+        {
+            var i = NewIssue(Theme.Light);
+            Assert.DoesNotContain("<img", Template.Html(i, One, new Strings(Language.English)));
+            i.Posters[7] = "cid:" + Issue.PosterContentId(7);
+            Assert.Contains("src=\"cid:p7\"", Template.Html(i, One, new Strings(Language.English)));
+            i.Posters[7] = Issue.PosterUrl("https://emby.example/", 7, 180);
+            Assert.Contains("src=\"https://emby.example/emby/Items/7/Images/Primary?maxWidth=180&amp;quality=80\"", Template.Html(i, One, new Strings(Language.English)));
+            Assert.Equal("", Issue.PosterUrl("", 7, 180));
+        }
+
+        [Fact]
+        public void ArmsFirstThenSendsLaterSlotsOnce()
+        {
+            var slot = new DateTime(2026, 11, 29, 10, 0, 0);
+            Assert.Equal(ScheduleAction.Arm, Timing.Decide(slot.AddHours(2), slot, null));
+            Assert.Equal(ScheduleAction.Nothing, Timing.Decide(slot.AddHours(2), slot, slot));
+            var next = slot.AddDays(7);
+            Assert.Equal(ScheduleAction.Send, Timing.Decide(next.AddMinutes(5), next, slot));
+            Assert.Equal(ScheduleAction.Nothing, Timing.Decide(next.AddMinutes(5), null, slot));
+        }
+
+        [Fact]
+        public void NextSlotAfterNow()
+        {
+            var now = new DateTime(2026, 11, 29, 12, 0, 0); // Sunday, after 10:00
+            Assert.Equal(new DateTime(2026, 12, 6, 10, 0, 0), Timing.NextSlot(now, Frequency.Weekly, DayOfWeek.Sunday, 1, 10));
+            Assert.Equal(new DateTime(2026, 11, 29, 14, 0, 0), Timing.NextSlot(now, Frequency.Weekly, DayOfWeek.Sunday, 1, 14));
+            Assert.Equal(new DateTime(2026, 12, 1, 8, 0, 0), Timing.NextSlot(now, Frequency.Monthly, DayOfWeek.Sunday, 1, 8));
+            Assert.Null(Timing.NextSlot(now, Frequency.Off, DayOfWeek.Sunday, 1, 8));
+        }
+
+        [Fact]
+        public void NextIssueTextCountsFirst()
+        {
+            var t = Timing.NextIssueText(14, 1, "every Sunday at 10:00", new DateTime(2026, 12, 6, 10, 0, 0), new[] { "A", "B" });
+            Assert.Equal("14 entries · 1 recipient · every Sunday at 10:00 · next: Sunday 6 Dec 10:00. A · B", t);
+            Assert.StartsWith("1 entry · 0 recipients", Timing.NextIssueText(1, 0, "x", null, new[] { "A" }));
+        }
+    }
+}
