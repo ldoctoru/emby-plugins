@@ -17,7 +17,7 @@ It runs inside Emby: no API key, no TMDB key, no extra container. Plots, genres,
 - Send a test email from the settings page.
 
 ## Install
-1. Download `EmbyNewsletter.dll` from the latest release (or the `EmbyNewsletter` build artifact).
+1. Download [`dist/EmbyNewsletter.dll`](dist/EmbyNewsletter.dll) (or the `EmbyNewsletter` build artifact).
 2. Copy it into Emby's `plugins` folder (on Unraid: `appdata/emby/plugins`) and restart Emby.
 3. Dashboard → Plugins → Newsletter → Settings.
 
