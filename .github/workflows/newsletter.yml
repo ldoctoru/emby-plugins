@@ -3,7 +3,7 @@ name: newsletter
 on:
   push:
     branches: [main, Development]
-    tags: ['newsletter-v*']
+    tags: ['newsletter-v*', 'jellyfin-newsletter-v*']
     paths: ['Newsletter/**', '.github/workflows/newsletter.yml']
   pull_request:
     paths: ['Newsletter/**', '.github/workflows/newsletter.yml']
@@ -21,17 +21,29 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
-          dotnet-version: '8.0.x'
-      - name: Unit tests
-        run: dotnet test tests/EmbyNewsletter.Tests -c Release
-      - name: Build the plugin
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Unit tests (shared code, net8)
+        run: dotnet test tests/Newsletter.Tests -c Release
+      - name: Unit tests (Jellyfin plugin, net10)
+        run: dotnet test tests/JellyfinNewsletter.Tests -c Release
+      - name: Build the Emby plugin
         run: dotnet build src/EmbyNewsletter -c Release
+      - name: Build the Jellyfin plugin
+        run: dotnet build src/JellyfinNewsletter -c Release
       - name: Package
         run: |
-          mkdir -p out
-          cp src/EmbyNewsletter/bin/Release/netstandard2.0/EmbyNewsletter.dll out/
-          cd out && sha256sum EmbyNewsletter.dll > SHA256SUMS.txt && cat SHA256SUMS.txt
+          mkdir -p out/emby out/jellyfin
+          cp src/EmbyNewsletter/bin/Release/netstandard2.0/EmbyNewsletter.dll out/emby/
+          cp src/JellyfinNewsletter/bin/Release/net10.0/JellyfinNewsletter.dll out/jellyfin/
+          (cd out/emby && sha256sum EmbyNewsletter.dll > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          (cd out/jellyfin && sha256sum JellyfinNewsletter.dll > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: EmbyNewsletter
-          path: Newsletter/out/
+          path: Newsletter/out/emby/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: JellyfinNewsletter
+          path: Newsletter/out/jellyfin/
