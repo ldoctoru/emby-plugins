@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Newsletter</title>
+</head>
+<body>
+    <div id="NewsletterConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox,emby-textarea">
+        <div data-role="content">
+            <div class="content-primary">
+                <style>
+                    #NewsletterConfigPage .nl-box { padding: .7em 1em; margin: .5em 0; border-radius: 6px; border-left: 4px solid #888; background: rgba(128,128,128,.12); white-space: pre-wrap; line-height: 1.4; }
+                    #NewsletterConfigPage .nl-box b { display: block; margin-bottom: .2em; }
+                    #NewsletterConfigPage .nl-ok { border-left-color: #2e9d4f; }
+                    #NewsletterConfigPage .nl-warning { border-left-color: #d9a400; }
+                    #NewsletterConfigPage .nl-error { border-left-color: #d33; }
+                    #NewsletterConfigPage .nl-buttons { display: flex; gap: .6em; flex-wrap: wrap; margin: 1em 0 2em; }
+                    #NewsletterConfigPage .nl-buttons .emby-button { flex: 1 1 10em; margin: 0; }
+                    #NewsletterConfigPage h2 { margin-top: 1.6em; }
+                </style>
+                <form id="NewsletterConfigForm">
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Newsletter</h2>
+                        <div class="fieldDescription">Emails your users what was added to Jellyfin: films one by one, new episodes grouped by series and season. Gmail works with an app password (Google Account → Security → App passwords).</div>
+                    </div>
+
+                    <h2>Status</h2>
+                    <div id="nlNextIssue" class="nl-box"><b>Next Issue</b><span>Loading…</span></div>
+                    <div id="nlLastSent" class="nl-box"><b>Last Sent</b><span></span></div>
+                    <div id="nlLastTest" class="nl-box"><b>Test</b><span></span></div>
+                    <div id="nlLibrariesBox" class="nl-box"><b>Libraries</b><span></span></div>
+                    <div class="nl-buttons">
+                        <button is="emby-button" type="button" id="nlTest" class="raised emby-button"><span>Save and Send Test</span></button>
+                        <button is="emby-button" type="button" id="nlPreview" class="raised emby-button"><span>Preview</span></button>
+                        <button is="emby-button" type="button" id="nlSendNow" class="raised emby-button"><span>Send Now</span></button>
+                    </div>
+
+                    <h2>Schedule</h2>
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="Frequency">Send</label>
+                        <select is="emby-select" id="Frequency" class="emby-select-withcolor emby-select">
+                            <option value="Off">Off</option>
+                            <option value="Weekly">Weekly</option>
+                            <option value="EveryTwoWeeks">Every Two Weeks</option>
+                            <option value="Monthly">Monthly</option>
+                        </select>
+                        <div class="fieldDescription">How often the newsletter goes out. Off = only with Send Now (here or in Scheduled Tasks → Newsletter).</div>
+                    </div>
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="Weekday">Day of the Week</label>
+                        <select is="emby-select" id="Weekday" class="emby-select-withcolor emby-select">
+                            <option value="Sunday">Sunday</option>
+                            <option value="Monday">Monday</option>
+                            <option value="Tuesday">Tuesday</option>
+                            <option value="Wednesday">Wednesday</option>
+                            <option value="Thursday">Thursday</option>
+                            <option value="Friday">Friday</option>
+                            <option value="Saturday">Saturday</option>
+                        </select>
+                        <div class="fieldDescription">For Weekly and Every Two Weeks.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="DayOfMonth">Day of the Month</label>
+                        <input id="DayOfMonth" type="number" is="emby-input" min="1" max="31" />
+                        <div class="fieldDescription">For Monthly (29-31 become the last day in shorter months).</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Hour">Hour</label>
+                        <input id="Hour" type="number" is="emby-input" min="0" max="23" />
+                        <div class="fieldDescription">Hour of the day on the server's clock (0-23).</div>
+                    </div>
+
+                    <h2>Content</h2>
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="Language">Language</label>
+                        <select is="emby-select" id="Language" class="emby-select-withcolor emby-select">
+                            <option value="English">English</option>
+                            <option value="Romana">Română</option>
+                        </select>
+                    </div>
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="Theme">Theme</label>
+                        <select is="emby-select" id="Theme" class="emby-select-withcolor emby-select">
+                            <option value="Automatic">Automatic</option>
+                            <option value="Light">Light</option>
+                            <option value="Dark">Dark</option>
+                        </select>
+                        <div class="fieldDescription">Automatic: light, and dark in mail apps set to dark mode.</div>
+                    </div>
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="Posters">Posters</label>
+                        <select is="emby-select" id="Posters" class="emby-select-withcolor emby-select">
+                            <option value="Embedded">Embedded</option>
+                            <option value="FromTheServer">From the Server</option>
+                            <option value="Off">Off</option>
+                        </select>
+                        <div class="fieldDescription">Embedded: attached inside the email (always shows). From the Server: loaded from the server address when the email is opened (smaller email). Off: no pictures.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Recipients">Recipients</label>
+                        <textarea is="emby-textarea" id="Recipients" rows="5" class="emby-textarea"></textarea>
+                        <div class="fieldDescription">One email address per line.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Libraries">Libraries</label>
+                        <input id="Libraries" type="text" is="emby-input" />
+                        <div class="fieldDescription">Library names separated by commas, e.g. Movies, Shows. Empty = every film and series library.</div>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label class="emby-checkbox-label"><input id="IncludeMovies" type="checkbox" is="emby-checkbox" /><span>Include Films</span></label>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label class="emby-checkbox-label"><input id="IncludeSeries" type="checkbox" is="emby-checkbox" /><span>Include Series</span></label>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="LookbackDays">Look Back (Days) for the First Issue</label>
+                        <input id="LookbackDays" type="number" is="emby-input" min="1" max="365" />
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="MaxEntries">Maximum Entries</label>
+                        <input id="MaxEntries" type="number" is="emby-input" min="1" max="200" />
+                        <div class="fieldDescription">Longer lists end with "…and N more".</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="HideOverviewsAbove">Hide Plots Above</label>
+                        <input id="HideOverviewsAbove" type="number" is="emby-input" min="-1" max="200" />
+                        <div class="fieldDescription">Leave out the plots when there are more entries than this. 0 = always show, -1 = never.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ServerName">Server Name</label>
+                        <input id="ServerName" type="text" is="emby-input" />
+                        <div class="fieldDescription">Shown in the subject and title, e.g. KongFlix. Empty = the server's name.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ServerUrl">Server Address for Links</label>
+                        <input id="ServerUrl" type="url" is="emby-input" />
+                        <div class="fieldDescription">Where the titles link to, e.g. https://jellyfin.example.com. Empty = no links (and no "From the Server" posters).</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Subject">Subject</label>
+                        <input id="Subject" type="text" is="emby-input" />
+                        <div class="fieldDescription">Empty = "New on {server}". You can use {server}, {from} and {to}.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Title">Title</label>
+                        <input id="Title" type="text" is="emby-input" />
+                        <div class="fieldDescription">Empty = "What's new on {server}".</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Intro">Intro</label>
+                        <textarea is="emby-textarea" id="Intro" rows="3" class="emby-textarea"></textarea>
+                        <div class="fieldDescription">Empty = "Films and series added from {from} to {to}."</div>
+                    </div>
+
+                    <h2>Email</h2>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="SmtpHost">SMTP Server</label>
+                        <input id="SmtpHost" type="text" is="emby-input" />
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="SmtpPort">SMTP Port</label>
+                        <input id="SmtpPort" type="number" is="emby-input" min="1" max="65535" />
+                        <div class="fieldDescription">587 (STARTTLS) for Gmail.</div>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label class="emby-checkbox-label"><input id="SmtpTls" type="checkbox" is="emby-checkbox" /><span>Use STARTTLS</span></label>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="SmtpUser">SMTP User</label>
+                        <input id="SmtpUser" type="text" is="emby-input" autocomplete="off" />
+                        <div class="fieldDescription">For Gmail: your full Gmail address.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="SmtpPassword">SMTP Password</label>
+                        <input id="SmtpPassword" type="password" is="emby-input" autocomplete="new-password" />
+                        <div class="fieldDescription">For Gmail: a 16-character app password, not your Google password.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="FromName">From Name</label>
+                        <input id="FromName" type="text" is="emby-input" />
+                        <div class="fieldDescription">Empty = the server name.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="FromAddress">From Address</label>
+                        <input id="FromAddress" type="text" is="emby-input" />
+                        <div class="fieldDescription">Empty = the SMTP user.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TestAddress">Test Address</label>
+                        <input id="TestAddress" type="text" is="emby-input" />
+                        <div class="fieldDescription">Where Send Test goes. Empty = the SMTP user.</div>
+                    </div>
+
+                    <h2>Telegram</h2>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label"><input id="TelegramEnabled" type="checkbox" is="emby-checkbox" /><span>Also Send to Telegram</span></label>
+                        <div class="fieldDescription checkboxFieldDescription">Posts the newsletter to Telegram chats too: the list with links, then the posters as albums.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TelegramToken">Telegram Bot Token</label>
+                        <input id="TelegramToken" type="password" is="emby-input" autocomplete="new-password" />
+                        <div class="fieldDescription">From @BotFather (/newbot). Add the bot to the group or channel first.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TelegramChats">Telegram Chats</label>
+                        <input id="TelegramChats" type="text" is="emby-input" />
+                        <div class="fieldDescription">Chat ids separated by commas: a person (710404876), a group (-1001234567890) or a public channel (@name). A person must have started the bot first.</div>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label class="emby-checkbox-label"><input id="TelegramPosters" type="checkbox" is="emby-checkbox" /><span>Posters in Telegram</span></label>
+                    </div>
+
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            (function () {
+                var pluginId = '1dc06531-e99d-49ce-9e08-d58fac120e5f';
+                var page = document.querySelector('#NewsletterConfigPage');
+                var enums = {
+                    Frequency: ['Off', 'Weekly', 'EveryTwoWeeks', 'Monthly'],
+                    Weekday: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+                    Language: ['English', 'Romana'],
+                    Theme: ['Automatic', 'Light', 'Dark'],
+                    Posters: ['Embedded', 'FromTheServer', 'Off']
+                };
+                var texts = ['Recipients', 'Libraries', 'ServerName', 'ServerUrl', 'Subject', 'Title', 'Intro', 'SmtpHost', 'SmtpUser', 'SmtpPassword',
+                    'FromName', 'FromAddress', 'TestAddress', 'TelegramToken', 'TelegramChats'];
+                var numbers = ['DayOfMonth', 'Hour', 'LookbackDays', 'MaxEntries', 'HideOverviewsAbove', 'SmtpPort'];
+                var checks = ['IncludeMovies', 'IncludeSeries', 'SmtpTls', 'TelegramEnabled', 'TelegramPosters'];
+
+                function el(id) { return page.querySelector('#' + id); }
+
+                function call(method, path) {
+                    return fetch(ApiClient.getUrl(path), {
+                        method: method,
+                        headers: { 'Authorization': 'MediaBrowser Token="' + ApiClient.accessToken() + '"' }
+                    }).then(function (r) {
+                        if (!r.ok) { throw new Error('HTTP ' + r.status); }
+                        return r;
+                    });
+                }
+
+                function box(id, text, level) {
+                    var b = el(id);
+                    b.className = 'nl-box' + (level && level !== 'none' ? ' nl-' + level : '');
+                    b.querySelector('span').textContent = text;
+                }
+
+                function loadStatus() {
+                    return call('GET', 'Newsletter/Status').then(function (r) { return r.json(); }).then(function (s) {
+                        box('nlNextIssue', s.NextIssue, s.NextIssueLevel);
+                        box('nlLastSent', s.LastSent, s.LastSentLevel);
+                        box('nlLastTest', s.LastTest, s.LastTestLevel);
+                        box('nlLibrariesBox', s.Libraries, s.LibrariesLevel);
+                    }).catch(function (e) { box('nlNextIssue', 'Couldn\'t load the status: ' + e.message, 'error'); });
+                }
+
+                function fill(config) {
+                    Object.keys(enums).forEach(function (k) {
+                        var v = config[k];
+                        el(k).value = typeof v === 'number' ? enums[k][v] : v;
+                    });
+                    texts.forEach(function (k) { el(k).value = config[k] || ''; });
+                    numbers.forEach(function (k) { el(k).value = config[k]; });
+                    checks.forEach(function (k) { el(k).checked = !!config[k]; });
+                }
+
+                function save() {
+                    return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        Object.keys(enums).forEach(function (k) { config[k] = el(k).value; });
+                        texts.forEach(function (k) { config[k] = el(k).value; });
+                        numbers.forEach(function (k) { var n = parseInt(el(k).value, 10); if (!isNaN(n)) { config[k] = n; } });
+                        checks.forEach(function (k) { config[k] = el(k).checked; });
+                        return ApiClient.updatePluginConfiguration(pluginId, config);
+                    });
+                }
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        fill(config);
+                        Dashboard.hideLoadingMsg();
+                        loadStatus();
+                    });
+                });
+
+                el('NewsletterConfigForm').addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    save().then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                        loadStatus();
+                    });
+                    return false;
+                });
+
+                el('nlTest').addEventListener('click', function () {
+                    Dashboard.showLoadingMsg();
+                    box('nlLastTest', 'Sending…', 'none');
+                    save().then(function () { return call('POST', 'Newsletter/Test'); })
+                        .then(function (r) { return r.json(); })
+                        .then(function (res) {
+                            Dashboard.hideLoadingMsg();
+                            box('nlLastTest', res.Result, res.Ok ? 'ok' : 'error');
+                            Dashboard.alert(res.Result);
+                        })
+                        .catch(function (e) { Dashboard.hideLoadingMsg(); box('nlLastTest', 'Failed: ' + e.message, 'error'); });
+                });
+
+                el('nlSendNow').addEventListener('click', function () {
+                    if (!window.confirm('Send the newsletter to every recipient now? Unsaved changes are saved first.')) { return; }
+                    Dashboard.showLoadingMsg();
+                    save().then(function () { return call('POST', 'Newsletter/SendNow'); })
+                        .then(function (r) { return r.json(); })
+                        .then(function (res) { Dashboard.hideLoadingMsg(); Dashboard.alert(res.Result); loadStatus(); })
+                        .catch(function (e) { Dashboard.hideLoadingMsg(); Dashboard.alert('Failed: ' + e.message); });
+                });
+
+                el('nlPreview').addEventListener('click', function () {
+                    var w = window.open('', '_blank');
+                    call('GET', 'Newsletter/Preview').then(function (r) { return r.text(); }).then(function (html) {
+                        if (!w) { Dashboard.alert('Allow pop-ups for this site to see the preview.'); return; }
+                        w.document.open(); w.document.write(html); w.document.close();
+                    }).catch(function (e) { if (w) { w.close(); } Dashboard.alert('Preview failed: ' + e.message); });
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>

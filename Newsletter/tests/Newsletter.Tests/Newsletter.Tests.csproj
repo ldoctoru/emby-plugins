@@ -8,8 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- the pure Core code only (no Emby assemblies needed) -->
-    <Compile Include="../../src/EmbyNewsletter/Core/**/*.cs" Link="Core/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- the pure Core code only (no server assemblies needed; shared by the Emby and Jellyfin plugins) -->
+    <Compile Include="../../Shared/Core/**/*.cs" Link="Core/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

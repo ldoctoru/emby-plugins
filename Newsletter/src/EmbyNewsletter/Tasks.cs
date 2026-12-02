@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using EmbyNewsletter.Core;
+using MediaNewsletter.Core;
 using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.Tasks;
 

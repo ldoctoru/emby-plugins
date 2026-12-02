@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace EmbyNewsletter.Core
+namespace MediaNewsletter.Core
 {
     /// <summary>The newsletter's fixed texts in English and Romanian.</summary>
     public sealed class Strings
