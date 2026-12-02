@@ -11,8 +11,8 @@ Each plugin has its own folder, a settings page in Dashboard → Plugins, unit t
 ## Install
 - **Emby:** copy the plugin's Emby `.dll` into Emby's `plugins` folder (on Unraid: `appdata/emby/plugins`) and restart Emby. Emby has no third-party plugin catalogs.
 - **Jellyfin:** add this repository in Dashboard → Plugins → Manage Repositories:
-  `https://raw.githubusercontent.com/ldoctoru/media-server-plugins/main/jellyfin/manifest.json`
-  then install from the Catalog and restart. See [jellyfin/](jellyfin/).
+  `https://raw.githubusercontent.com/ldoctoru/media-server-plugins/main/Newsletter/jellyfin/manifest.json`
+  then install from the Catalog and restart. See [Newsletter/jellyfin/](Newsletter/jellyfin/).
 
 ## Licence
 MIT

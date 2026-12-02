@@ -5,4 +5,4 @@
 Install: copy the DLL into Emby's `plugins` folder (on Unraid `appdata/emby/plugins`) and restart Emby.
 Check the download: `sha256sum -c SHA256SUMS.txt`.
 
-The Jellyfin version installs from the Jellyfin plugin catalog: see [../../jellyfin/](../../jellyfin/).
+The Jellyfin version installs from the Jellyfin plugin catalog: see [../jellyfin/](../jellyfin/).

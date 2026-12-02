@@ -1,0 +1,21 @@
+[
+  {
+    "guid": "1dc06531-e99d-49ce-9e08-d58fac120e5f",
+    "versions": [
+      {
+        "version": "0.2.0.0",
+        "changelog": "First catalog release of Newsletter for Jellyfin 12.x.\n- Emails the films and episodes added to Jellyfin (grouped by series and season, posters, English or Romanian, light or dark), on a schedule or with Send Now.\n- Telegram delivery (optional).\n- Settings page with live status, Save and Send Test, Preview.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/ldoctoru/media-server-plugins/releases/download/jellyfin-newsletter-v0.2.0/newsletter_0.2.0.0.zip",
+        "checksum": "75bf03931643a7e1a0d3a4eff42f302c",
+        "timestamp": "2026-12-02T20:20:00Z"
+      }
+    ],
+    "name": "Newsletter",
+    "description": "A newsletter of what was added to Jellyfin: films one by one, new episodes grouped by series and season, with posters, in English or Romanian, light or dark. Sent by email (SMTP, e.g. Gmail with an app password) and optionally to Telegram chats, weekly / every two weeks / monthly, or with Send Now. Settings page with live status, Send Test and Preview.",
+    "overview": "Emails your users the films and episodes added to Jellyfin, on a schedule. Telegram too.",
+    "owner": "ldoctoru",
+    "category": "General",
+    "imageUrl": "https://raw.githubusercontent.com/ldoctoru/media-server-plugins/main/Newsletter/jellyfin/newsletter.png"
+  }
+]

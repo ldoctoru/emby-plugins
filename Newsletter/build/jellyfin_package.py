@@ -30,7 +30,7 @@ DESCRIPTION = (
     "and optionally to Telegram chats, weekly / every two weeks / monthly, or with Send Now. "
     "Settings page with live status, Send Test and Preview."
 )
-IMAGE_URL = "https://raw.githubusercontent.com/ldoctoru/media-server-plugins/main/jellyfin/newsletter.png"
+IMAGE_URL = "https://raw.githubusercontent.com/ldoctoru/media-server-plugins/main/Newsletter/jellyfin/newsletter.png"
 IMAGE_NAME = "newsletter.png"
 
 
