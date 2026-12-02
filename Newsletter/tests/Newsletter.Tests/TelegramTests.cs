@@ -6,10 +6,10 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using EmbyNewsletter.Core;
+using MediaNewsletter.Core;
 using Xunit;
 
-namespace EmbyNewsletter.Tests
+namespace MediaNewsletter.Tests
 {
     public class TelegramTests
     {
@@ -23,7 +23,7 @@ namespace EmbyNewsletter.Tests
 
         static List<Entry> Entries(int n) => Enumerable.Range(1, n).Select(i => new Entry
         {
-            Kind = i % 2 == 0 ? EntryKind.Episodes : EntryKind.Movie, LinkId = i, Title = "Title & <" + i + ">", Year = 2026,
+            Kind = i % 2 == 0 ? EntryKind.Episodes : EntryKind.Movie, LinkId = i.ToString(), Title = "Title & <" + i + ">", Year = 2026,
             Detail = i % 2 == 0 ? "Season 1 · 1 new episode (E" + i + ")" : ""
         }).ToList();
 

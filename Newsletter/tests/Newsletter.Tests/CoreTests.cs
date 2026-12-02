@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using EmbyNewsletter.Core;
+using MediaNewsletter.Core;
 using Xunit;
 
-namespace EmbyNewsletter.Tests
+namespace MediaNewsletter.Tests
 {
     public class GrouperTests
     {
@@ -12,11 +12,11 @@ namespace EmbyNewsletter.Tests
         static readonly Strings En = new Strings(Language.English);
 
         static NewItem Film(long id, string name, double hours) =>
-            new NewItem { Id = id, Name = name, Year = 2025, DateCreated = T0.AddHours(hours), Genres = new[] { "Drama" }, RuntimeMinutes = 134, Rating = 7.8f };
+            new NewItem { Id = id.ToString(), Name = name, Year = 2025, DateCreated = T0.AddHours(hours), Genres = new[] { "Drama" }, RuntimeMinutes = 134, Rating = 7.8f };
 
         static NewItem Ep(long series, string show, int season, int ep, double hours, bool isNew = false) => new NewItem
         {
-            Id = series * 1000 + season * 100 + ep, IsEpisode = true, Name = "E" + ep, SeriesId = series, SeriesName = show,
+            Id = (series * 1000 + season * 100 + ep).ToString(), IsEpisode = true, Name = "E" + ep, SeriesId = series.ToString(), SeriesName = show,
             Season = season, Episode = ep, DateCreated = T0.AddHours(hours), SeriesIsNew = isNew, SeriesYear = 2022, Overview = "Episode plot", SeriesOverview = "Show plot"
         };
 
@@ -27,7 +27,7 @@ namespace EmbyNewsletter.Tests
             Assert.Equal(2, entries.Count);
             var s2 = entries.Single(e => e.Detail.StartsWith("Season 2"));
             Assert.Equal("Season 2 · 3 new episodes (E1–E3)", s2.Detail);
-            Assert.Equal(1, s2.LinkId);
+            Assert.Equal("1", s2.LinkId);
             Assert.Equal("Show plot", s2.Overview);
             Assert.Equal("Season 1 · 1 new episode (E9)", entries.Single(e => e.Detail.StartsWith("Season 1")).Detail);
             Assert.Equal("Episode plot", entries.Single(e => e.Detail.StartsWith("Season 1")).Overview);
@@ -145,7 +145,7 @@ namespace EmbyNewsletter.Tests
 
         static List<Entry> Entries(int n) => Enumerable.Range(1, n).Select(i => new Entry
         {
-            Kind = i % 2 == 0 ? EntryKind.Episodes : EntryKind.Movie, LinkId = i, Title = "Title <" + i + ">", Overview = "Plot " + i, Detail = i % 2 == 0 ? "Season 1 · 1 new episode" : ""
+            Kind = i % 2 == 0 ? EntryKind.Episodes : EntryKind.Movie, LinkId = i.ToString(), Title = "Title <" + i + ">", Overview = "Plot " + i, Detail = i % 2 == 0 ? "Season 1 · 1 new episode" : ""
         }).ToList();
 
         [Fact]
@@ -189,7 +189,7 @@ namespace EmbyNewsletter.Tests
     }
 }
 
-namespace EmbyNewsletter.Tests
+namespace MediaNewsletter.Tests
 {
     public class Phase2Tests
     {
@@ -199,7 +199,7 @@ namespace EmbyNewsletter.Tests
             Since = new DateTimeOffset(2026, 11, 22, 0, 0, 0, TimeSpan.Zero), Until = new DateTimeOffset(2026, 11, 29, 0, 0, 0, TimeSpan.Zero)
         };
 
-        static readonly List<Entry> One = new List<Entry> { new Entry { Kind = EntryKind.Movie, LinkId = 7, Title = "Film" } };
+        static readonly List<Entry> One = new List<Entry> { new Entry { Kind = EntryKind.Movie, LinkId = "7", Title = "Film" } };
 
         [Fact]
         public void AutomaticDeclaresBothSchemesAndDarkBlock()
@@ -227,11 +227,40 @@ namespace EmbyNewsletter.Tests
         {
             var i = NewIssue(Theme.Light);
             Assert.DoesNotContain("<img", Template.Html(i, One, new Strings(Language.English)));
-            i.Posters[7] = "cid:" + Issue.PosterContentId(7);
+            i.Posters["7"] = "cid:" + Issue.PosterContentId("7");
             Assert.Contains("src=\"cid:p7\"", Template.Html(i, One, new Strings(Language.English)));
-            i.Posters[7] = Issue.PosterUrl("https://emby.example/", 7, 180);
+            i.Posters["7"] = Issue.PosterUrl(ServerKind.Emby, "https://emby.example/", "7", 180);
             Assert.Contains("src=\"https://emby.example/emby/Items/7/Images/Primary?maxWidth=180&amp;quality=80\"", Template.Html(i, One, new Strings(Language.English)));
-            Assert.Equal("", Issue.PosterUrl("", 7, 180));
+            Assert.Equal("", Issue.PosterUrl(ServerKind.Emby, "", "7", 180));
+        }
+
+        const string Guid1 = "4b1c6a2e9f0d4e8a9c3b7d5e1f2a3b4c";
+
+        [Fact]
+        public void JellyfinLinksAndPostersUseGuidsWithoutEmbyPrefix()
+        {
+            Assert.Equal("https://jf.example/Items/" + Guid1 + "/Images/Primary?maxWidth=180&quality=80",
+                Issue.PosterUrl(ServerKind.Jellyfin, "https://jf.example/", Guid1, 180));
+            var i = new Issue { ServerUrl = "https://jf.example", Server = ServerKind.Jellyfin };
+            Assert.Equal("https://jf.example/web/#/details?id=" + Guid1, i.LinkFor(Guid1));
+            Assert.Equal("p" + Guid1, Issue.PosterContentId(Guid1));
+            var emby = new Issue { ServerUrl = "https://emby.example/" };
+            Assert.Equal("https://emby.example/web/index.html#!/item?id=7", emby.LinkFor("7"));
+            Assert.Equal("", new Issue { Server = ServerKind.Jellyfin }.LinkFor(Guid1));
+        }
+
+        [Fact]
+        public void JellyfinEpisodesGroupBySeriesGuid()
+        {
+            var s = new Strings(Language.English);
+            var items = new[]
+            {
+                new NewItem { Id = "e1", IsEpisode = true, SeriesId = Guid1, SeriesName = "Severance", Season = 2, Episode = 1, DateCreated = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero) },
+                new NewItem { Id = "e2", IsEpisode = true, SeriesId = Guid1, SeriesName = "Severance", Season = 2, Episode = 2, DateCreated = new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero).AddHours(1) },
+            };
+            var entries = Grouper.Group(items, s);
+            Assert.Single(entries);
+            Assert.Equal(Guid1, entries[0].LinkId);
         }
 
         [Fact]
@@ -259,7 +288,7 @@ namespace EmbyNewsletter.Tests
         public void CompactCardsWhenPlotsHidden()
         {
             var i = NewIssue(Theme.Light);
-            i.Posters[7] = "cid:p7";
+            i.Posters["7"] = "cid:p7";
             i.HideOverviewsAbove = 10;
             Assert.Contains("width=\"90\" height=\"135\"", Template.Html(i, One, new Strings(Language.English)));
             i.HideOverviewsAbove = -1;

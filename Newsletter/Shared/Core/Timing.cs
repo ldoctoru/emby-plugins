@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace EmbyNewsletter.Core
+namespace MediaNewsletter.Core
 {
     public enum ScheduleAction
     {

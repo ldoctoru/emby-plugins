@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace EmbyNewsletter.Core
+namespace MediaNewsletter.Core
 {
     public enum Language { English, Romana }
 
@@ -15,10 +15,13 @@ namespace EmbyNewsletter.Core
     /// <summary>Embedded = attached inside the email; FromTheServer = loaded from the server address when opened.</summary>
     public enum PosterMode { Embedded, FromTheServer, Off }
 
-    /// <summary>A film or an episode added to Emby (filled by the plugin from the library).</summary>
+    /// <summary>Which server the plugin runs in: decides the link and image address forms.</summary>
+    public enum ServerKind { Emby, Jellyfin }
+
+    /// <summary>A film or an episode added to the server (filled by the plugin from the library).</summary>
     public sealed class NewItem
     {
-        public long Id { get; set; }
+        public string Id { get; set; } = "";
         public bool IsEpisode { get; set; }
         public string Name { get; set; } = "";
         public int? Year { get; set; }
@@ -30,13 +33,13 @@ namespace EmbyNewsletter.Core
         public string OfficialRating { get; set; } = "";
 
         // episodes
-        public long SeriesId { get; set; }
+        public string SeriesId { get; set; } = "";
         public string SeriesName { get; set; } = "";
         public string SeriesOverview { get; set; } = "";
         public string[] SeriesGenres { get; set; } = Array.Empty<string>();
         public int? SeriesYear { get; set; }
         public float? SeriesRating { get; set; }
-        /// <summary>The series itself was added to Emby in the period (a brand-new show).</summary>
+        /// <summary>The series itself was added to the server in the period (a brand-new show).</summary>
         public bool SeriesIsNew { get; set; }
         public int? Season { get; set; }
         public int? Episode { get; set; }
@@ -48,8 +51,8 @@ namespace EmbyNewsletter.Core
     public sealed class Entry
     {
         public EntryKind Kind { get; set; }
-        /// <summary>Emby id the title links to (the film, or the series).</summary>
-        public long LinkId { get; set; }
+        /// <summary>Server id the title links to (the film, or the series): a number on Emby, a GUID (32 hex digits) on Jellyfin.</summary>
+        public string LinkId { get; set; } = "";
         public string Title { get; set; } = "";
         public int? Year { get; set; }
         /// <summary>"Season 2 · 4 new episodes (E1–E4)".</summary>
@@ -87,18 +90,21 @@ namespace EmbyNewsletter.Core
         public DateTimeOffset Since { get; set; }
         public DateTimeOffset Until { get; set; }
         public Theme Theme { get; set; } = Theme.Automatic;
+        public ServerKind Server { get; set; } = ServerKind.Emby;
 
         /// <summary>Poster image source per entry LinkId ("cid:p123" or an https URL); missing = no poster.</summary>
-        public IDictionary<long, string> Posters { get; set; } = new Dictionary<long, string>();
+        public IDictionary<string, string> Posters { get; set; } = new Dictionary<string, string>();
 
-        public static string PosterContentId(long id) => "p" + id.ToString(CultureInfo.InvariantCulture);
+        public static string PosterContentId(string id) => "p" + id;
 
         /// <summary>The server's poster address (no token needed for images).</summary>
-        public static string PosterUrl(string serverUrl, long id, int width) =>
+        public static string PosterUrl(ServerKind server, string serverUrl, string id, int width) =>
             string.IsNullOrWhiteSpace(serverUrl) ? "" :
-            serverUrl.TrimEnd('/') + "/emby/Items/" + id.ToString(CultureInfo.InvariantCulture) + "/Images/Primary?maxWidth=" + width.ToString(CultureInfo.InvariantCulture) + "&quality=80";
+            serverUrl.TrimEnd('/') + (server == ServerKind.Emby ? "/emby" : "") + "/Items/" + Uri.EscapeDataString(id) + "/Images/Primary?maxWidth=" +
+            width.ToString(CultureInfo.InvariantCulture) + "&quality=80";
 
-        public string LinkFor(long id) =>
-            string.IsNullOrWhiteSpace(ServerUrl) ? "" : ServerUrl.TrimEnd('/') + "/web/index.html#!/item?id=" + id.ToString(CultureInfo.InvariantCulture);
+        public string LinkFor(string id) =>
+            string.IsNullOrWhiteSpace(ServerUrl) ? "" :
+            ServerUrl.TrimEnd('/') + (Server == ServerKind.Emby ? "/web/index.html#!/item?id=" : "/web/#/details?id=") + Uri.EscapeDataString(id);
     }
 }

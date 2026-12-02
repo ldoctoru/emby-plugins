@@ -2,7 +2,7 @@ using System;
 using System.ComponentModel;
 using Emby.Web.GenericEdit;
 using Emby.Web.GenericEdit.Elements;
-using EmbyNewsletter.Core;
+using MediaNewsletter.Core;
 using MediaBrowser.Model.Attributes;
 
 namespace EmbyNewsletter

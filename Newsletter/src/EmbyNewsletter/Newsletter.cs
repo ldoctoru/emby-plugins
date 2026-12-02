@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -9,7 +10,7 @@ using System.Net.Mime;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using EmbyNewsletter.Core;
+using MediaNewsletter.Core;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Entities;
@@ -137,7 +138,7 @@ namespace EmbyNewsletter
         {
             var n = new NewItem
             {
-                Id = i.InternalId,
+                Id = i.InternalId.ToString(CultureInfo.InvariantCulture),
                 Name = i.Name ?? "",
                 Year = i.ProductionYear,
                 DateCreated = i.DateCreated,
@@ -152,7 +153,7 @@ namespace EmbyNewsletter
                 var series = ep.Series;
                 if (series == null) return null;
                 n.IsEpisode = true;
-                n.SeriesId = series.InternalId;
+                n.SeriesId = series.InternalId.ToString(CultureInfo.InvariantCulture);
                 n.SeriesName = series.Name ?? ep.SeriesName ?? "";
                 n.SeriesOverview = series.Overview ?? "";
                 n.SeriesGenres = series.Genres ?? Array.Empty<string>();
@@ -166,21 +167,22 @@ namespace EmbyNewsletter
             return n;
         }
 
-        /// <summary>Sends one email per recipient. Returns the addresses that failed (with the reason).</summary>
+        BaseItem ItemFor(string id) => long.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? library.GetItemById(n) : null;
+
         /// <summary>
         /// Posters for the entries that will be shown: Embedded = JPEGs resized by Emby (bytes per LinkId, referenced as
         /// cid:pN); FromTheServer = image URLs; Off = none.
         /// </summary>
-        public async Task<Dictionary<long, byte[]>> PreparePostersAsync(PluginOptions o, Issue issue, IList<Entry> entries, CancellationToken ct)
+        public async Task<Dictionary<string, byte[]>> PreparePostersAsync(PluginOptions o, Issue issue, IList<Entry> entries, CancellationToken ct)
         {
-            var bytes = new Dictionary<long, byte[]>();
-            issue.Posters = new Dictionary<long, string>();
+            var bytes = new Dictionary<string, byte[]>();
+            issue.Posters = new Dictionary<string, string>();
             if (o.Posters == PosterMode.Off) return bytes;
             var sw = Stopwatch.StartNew();
             int fallback = 0;
             foreach (var e in entries.Take(issue.MaxEntries > 0 ? issue.MaxEntries : entries.Count))
             {
-                var item = library.GetItemById(e.LinkId);
+                var item = ItemFor(e.LinkId);
                 if (item == null || !item.HasImage(ImageType.Primary, 0)) continue;
                 if (o.Posters == PosterMode.Embedded)
                 {
@@ -193,7 +195,7 @@ namespace EmbyNewsletter
                     }
                     fallback++;
                 }
-                var url = Issue.PosterUrl(o.ServerUrl, e.LinkId, PosterWidth);
+                var url = Issue.PosterUrl(ServerKind.Emby, o.ServerUrl, e.LinkId, PosterWidth);
                 if (url.Length > 0) issue.Posters[e.LinkId] = url;
             }
             log.Info("Newsletter: posters {0}: {1} embedded ({2} KB), {3} from the server, {4} ms", o.Posters, bytes.Count,
@@ -203,7 +205,7 @@ namespace EmbyNewsletter
         }
 
         /// <summary>Poster JPEGs with captions for Telegram (always resized here, whatever the email's poster mode).</summary>
-        async Task<List<(byte[] Jpeg, string Caption)>> TelegramPostersAsync(Issue issue, IList<Entry> entries, IDictionary<long, byte[]> already, CancellationToken ct)
+        async Task<List<(byte[] Jpeg, string Caption)>> TelegramPostersAsync(Issue issue, IList<Entry> entries, IDictionary<string, byte[]> already, CancellationToken ct)
         {
             var list = new List<(byte[], string)>();
             foreach (var e in entries.Take(issue.MaxEntries > 0 ? issue.MaxEntries : entries.Count))
@@ -212,7 +214,7 @@ namespace EmbyNewsletter
                 if (already != null) already.TryGetValue(e.LinkId, out data);
                 if (data == null)
                 {
-                    var item = library.GetItemById(e.LinkId);
+                    var item = ItemFor(e.LinkId);
                     if (item == null || !item.HasImage(ImageType.Primary, 0)) continue;
                     data = await ResizeAsync(item, ct).ConfigureAwait(false);
                 }
@@ -223,7 +225,7 @@ namespace EmbyNewsletter
 
         /// <summary>Posts the issue to the Telegram chats; returns "" when off, else a short result.</summary>
         async Task<(string Text, bool Ok, bool AnySent)> SendTelegramAsync(PluginOptions o, Issue issue, IList<Entry> entries, Strings s, string preface,
-            IDictionary<long, byte[]> posters, CancellationToken ct)
+            IDictionary<string, byte[]> posters, CancellationToken ct)
         {
             if (!o.TelegramEnabled) return ("", true, false);
             var chats = TelegramFormat.ParseChats(o.TelegramChats);
@@ -278,8 +280,9 @@ namespace EmbyNewsletter
             return null;
         }
 
+        /// <summary>Sends one email per recipient. Returns the addresses that failed (with the reason).</summary>
         public async Task<List<string>> SendAsync(PluginOptions o, IList<string> recipients, string subject, string html, string text, CancellationToken ct,
-            IDictionary<long, byte[]> posters = null)
+            IDictionary<string, byte[]> posters = null)
         {
             var failed = new List<string>();
             var fromAddress = string.IsNullOrWhiteSpace(o.FromAddress) ? o.SmtpUser : o.FromAddress.Trim();

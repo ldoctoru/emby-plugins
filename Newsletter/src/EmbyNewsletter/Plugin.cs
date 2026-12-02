@@ -3,7 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Emby.Web.GenericEdit.Elements;
-using EmbyNewsletter.Core;
+using MediaNewsletter.Core;
 using MediaBrowser.Common;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;

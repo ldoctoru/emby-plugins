@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace EmbyNewsletter.Core
+namespace MediaNewsletter.Core
 {
     /// <summary>The newsletter as Telegram messages (HTML parse mode): a list message, then the posters as albums.</summary>
     public static class TelegramFormat

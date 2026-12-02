@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace EmbyNewsletter.Core
+namespace MediaNewsletter.Core
 {
     public static class Grouper
     {

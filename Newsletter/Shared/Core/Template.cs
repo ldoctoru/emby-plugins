@@ -3,7 +3,7 @@ using System.Linq;
 using System.Net;
 using System.Text;
 
-namespace EmbyNewsletter.Core
+namespace MediaNewsletter.Core
 {
     /// <summary>
     /// The email as HTML (tables and inline styles, so Gmail, Apple Mail and Outlook show it the same) and as plain text.
