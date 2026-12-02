@@ -8,7 +8,7 @@ on:
     tags: ['jellyfin-newsletter-v*']
 
 permissions:
-  contents: write   # create the GitHub release and update jellyfin/manifest.json on main
+  contents: write   # create the GitHub release and update Newsletter/jellyfin/manifest.json on main
 
 concurrency:
   group: jellyfin-catalog
@@ -54,7 +54,7 @@ jobs:
         run: |
           dotnet build src/JellyfinNewsletter -c Release
           out=$(python3 build/jellyfin_package.py package --dll src/JellyfinNewsletter/bin/Release/net10.0/JellyfinNewsletter.dll \
-            --image ../jellyfin/newsletter.png --version "${{ steps.v.outputs.full }}" --out ../dist --changelog "$(cat ../changelog.txt)")
+            --image jellyfin/newsletter.png --version "${{ steps.v.outputs.full }}" --out ../dist --changelog "$(cat ../changelog.txt)")
           echo "$out"
           echo "zip=${out% *}" >> "$GITHUB_OUTPUT"
           echo "md5=${out##* }" >> "$GITHUB_OUTPUT"
@@ -67,16 +67,16 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/newsletter_*.zip dist/MD5SUMS.txt dist/SHA256SUMS.txt \
             --title "Newsletter for Jellyfin ${{ steps.v.outputs.version }}" --notes-file changelog.txt --latest
 
-      - name: Add the version to the catalog (jellyfin/manifest.json on main)
+      - name: Add the version to the catalog (Newsletter/jellyfin/manifest.json on main)
         run: |
           zip=$(basename "${{ steps.pkg.outputs.zip }}")
           url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${zip}"
           git fetch origin main
           git checkout -B catalog-update origin/main
-          python3 Newsletter/build/jellyfin_package.py manifest --manifest jellyfin/manifest.json \
+          python3 Newsletter/build/jellyfin_package.py manifest --manifest Newsletter/jellyfin/manifest.json \
             --version "${{ steps.v.outputs.full }}" --checksum "${{ steps.pkg.outputs.md5 }}" --source-url "$url" --changelog "$(cat changelog.txt)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add jellyfin/manifest.json
+          git add Newsletter/jellyfin/manifest.json
           git commit -m "Catalog: Newsletter for Jellyfin ${{ steps.v.outputs.version }}"
           git push origin HEAD:main

@@ -16,6 +16,6 @@
     "overview": "Emails your users the films and episodes added to Jellyfin, on a schedule. Telegram too.",
     "owner": "ldoctoru",
     "category": "General",
-    "imageUrl": "https://raw.githubusercontent.com/ldoctoru/media-server-plugins/main/jellyfin/newsletter.png"
+    "imageUrl": "https://raw.githubusercontent.com/ldoctoru/media-server-plugins/main/Newsletter/jellyfin/newsletter.png"
   }
 ]

@@ -48,7 +48,7 @@ class PackageTests(unittest.TestCase):
         p = data[0]
         self.assertEqual(p["guid"], jp.GUID)
         self.assertEqual(p["name"], "Newsletter")
-        self.assertTrue(p["imageUrl"].startswith("https://raw.githubusercontent.com/ldoctoru/media-server-plugins/main/"))
+        self.assertTrue(p["imageUrl"].startswith("https://raw.githubusercontent.com/ldoctoru/media-server-plugins/main/Newsletter/jellyfin/"))
         self.assertEqual([v["version"] for v in p["versions"]], ["0.10.0.0", "0.2.0.0"])
         self.assertEqual(p["versions"][1]["checksum"], "c" * 32)
         self.assertEqual(p["versions"][1]["targetAbi"], "12.4.0.0")

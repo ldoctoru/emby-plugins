@@ -4,9 +4,9 @@ on:
   push:
     branches: [main, Development]
     tags: ['newsletter-v*']
-    paths: ['Newsletter/**', 'jellyfin/**', '.github/workflows/newsletter.yml', '.github/workflows/jellyfin-newsletter-release.yml']
+    paths: ['Newsletter/**', '.github/workflows/newsletter.yml', '.github/workflows/jellyfin-newsletter-release.yml']
   pull_request:
-    paths: ['Newsletter/**', 'jellyfin/**', '.github/workflows/newsletter.yml', '.github/workflows/jellyfin-newsletter-release.yml']
+    paths: ['Newsletter/**', '.github/workflows/newsletter.yml', '.github/workflows/jellyfin-newsletter-release.yml']
 
 permissions:
   contents: read
@@ -42,7 +42,7 @@ jobs:
           (cd out/emby && sha256sum EmbyNewsletter.dll > SHA256SUMS.txt && cat SHA256SUMS.txt)
           (cd out/jellyfin && sha256sum JellyfinNewsletter.dll > SHA256SUMS.txt && cat SHA256SUMS.txt)
           ver=$(grep -oP '(?<=<Version>)[^<]+' src/JellyfinNewsletter/JellyfinNewsletter.csproj)
-          python3 build/jellyfin_package.py package --dll out/jellyfin/JellyfinNewsletter.dll --image ../jellyfin/newsletter.png --version "$ver.0" --out out/jellyfin
+          python3 build/jellyfin_package.py package --dll out/jellyfin/JellyfinNewsletter.dll --image jellyfin/newsletter.png --version "$ver.0" --out out/jellyfin
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: EmbyNewsletter
