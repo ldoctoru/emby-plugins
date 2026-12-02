@@ -21,11 +21,14 @@ It runs inside the server: no API key, no TMDB key, no extra container. Plots, g
 2. Copy it into Emby's `plugins` folder (on Unraid: `appdata/emby/plugins`) and restart Emby.
 3. Dashboard → Plugins → Newsletter → Settings. Send a test by ticking **Send a Test Email When I Save** and saving.
 
-## Install on Jellyfin (12.x)
-1. Download `JellyfinNewsletter.dll` (the `JellyfinNewsletter` build artifact; a plugin catalog for Jellyfin is coming).
-2. Create a folder `Newsletter_0.1.0.0` in Jellyfin's `plugins` folder (on Unraid usually `appdata/jellyfin/data/plugins`), put the DLL in it and restart Jellyfin.
-3. Dashboard → Plugins → Newsletter. Fill **Server Address for Links** (your Jellyfin address), the email settings and the recipients, **Save**, then press **Save and Send Test**.
+## Install on Jellyfin (12.x) from the Catalog
+1. Dashboard → Plugins → **Manage Repositories** → **+**: name `ldoctoru`, URL
+   `https://raw.githubusercontent.com/ldoctoru/media-server-plugins/main/jellyfin/manifest.json`
+2. Plugins → Catalog (or **Available**) → **Newsletter** → **Install**, then restart Jellyfin. Updates appear in the same place (and install themselves when auto-update is on). A copy installed by hand is updated in place; its settings are kept.
+3. Dashboard → Plugins → Newsletter → **Settings**. Fill **Server Address for Links** (your Jellyfin address), the email settings and the recipients, **Save**, then press **Save and Send Test**.
 4. **Preview** opens the next issue in a new tab (allow pop-ups); **Send Now** sends it to every recipient at once.
+
+By hand instead: put `JellyfinNewsletter.dll` (the `JellyfinNewsletter` build artifact) in a folder `Newsletter_<version>` inside Jellyfin's `plugins` folder and restart.
 
 The Jellyfin page shows live status boxes (next issue with counts, last sent, last test, libraries found / not found). Its schedule checker and a **Send Newsletter Now** task appear under Scheduled Tasks → Newsletter.
 
@@ -44,11 +47,18 @@ Use `smtp.gmail.com`, port 587, STARTTLS on, your Gmail address as SMTP User, an
 - `src/JellyfinNewsletter/` — Jellyfin glue (net10.0, `Jellyfin.Controller` 12.4.0): settings page, API for the page's buttons, tasks.
 - `tests/Newsletter.Tests/` (shared code) and `tests/JellyfinNewsletter.Tests/` (Jellyfin settings page and helpers).
 
+## Releasing the Jellyfin plugin (catalog)
+1. Bump `<Version>` in `src/JellyfinNewsletter/JellyfinNewsletter.csproj`, merge into `Development`, then the release PR into `main`.
+2. Tag `main` with an annotated tag; its message becomes the changelog shown in Jellyfin:
+   `git tag -a jellyfin-newsletter-v0.2.0 -m "What changed" origin/main && git push origin jellyfin-newsletter-v0.2.0`
+3. The `jellyfin-newsletter-release` workflow tests, builds `newsletter_<version>.zip` (DLL + meta.json + image), creates the GitHub release and adds the version with its MD5 checksum to `jellyfin/manifest.json` on `main`.
+
 ## Build
 ```
 dotnet test tests/Newsletter.Tests
 dotnet test tests/JellyfinNewsletter.Tests
 dotnet build src/EmbyNewsletter -c Release
 dotnet build src/JellyfinNewsletter -c Release
+python3 -m unittest discover -s build
 ```
 Needs the .NET 8 and .NET 10 SDKs.
