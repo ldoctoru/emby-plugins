@@ -23,7 +23,7 @@ It runs inside the server: no API key, no TMDB key, no extra container. Plots, g
 
 ## Install on Jellyfin (12.x) from the Catalog
 1. Dashboard → Plugins → **Manage Repositories** → **+**: name `ldoctoru`, URL
-   `https://raw.githubusercontent.com/ldoctoru/media-server-plugins/main/jellyfin/manifest.json`
+   `https://raw.githubusercontent.com/ldoctoru/media-server-plugins/main/Newsletter/jellyfin/manifest.json`
 2. Plugins → Catalog (or **Available**) → **Newsletter** → **Install**, then restart Jellyfin. Updates appear in the same place (and install themselves when auto-update is on). A copy installed by hand is updated in place; its settings are kept.
 3. Dashboard → Plugins → Newsletter → **Settings**. Fill **Server Address for Links** (your Jellyfin address), the email settings and the recipients, **Save**, then press **Save and Send Test**.
 4. **Preview** opens the next issue in a new tab (allow pop-ups); **Send Now** sends it to every recipient at once.
@@ -51,7 +51,7 @@ Use `smtp.gmail.com`, port 587, STARTTLS on, your Gmail address as SMTP User, an
 1. Bump `<Version>` in `src/JellyfinNewsletter/JellyfinNewsletter.csproj`, merge into `Development`, then the release PR into `main`.
 2. Tag `main` with an annotated tag; its message becomes the changelog shown in Jellyfin:
    `git tag -a jellyfin-newsletter-v0.2.0 -m "What changed" origin/main && git push origin jellyfin-newsletter-v0.2.0`
-3. The `jellyfin-newsletter-release` workflow tests, builds `newsletter_<version>.zip` (DLL + meta.json + image), creates the GitHub release and adds the version with its MD5 checksum to `jellyfin/manifest.json` on `main`.
+3. The `jellyfin-newsletter-release` workflow tests, builds `newsletter_<version>.zip` (DLL + meta.json + image), creates the GitHub release and adds the version with its MD5 checksum to `Newsletter/jellyfin/manifest.json` on `main`.
 
 ## Build
 ```
